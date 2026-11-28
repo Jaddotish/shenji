@@ -17,7 +17,9 @@ public record KarstParameters(
             double heightRange,
             double upwardTaper,
             double baseWidening,
-            double baseTaperHeight
+            double baseTaperHeight,
+            double minAspectRatio,
+            double maxAspectRatio
     ) {}
 
     public record SummitParameters(
@@ -55,7 +57,9 @@ public record KarstParameters(
             float frequency,
             double densityThreshold,
             double foundationAmplitude,
-            int pointsPerCell
+            int pointsPerCell,
+            float ridgeFrequency,
+            double ridgeAmplitude
     ) {}
 
     public static KarstParameters defaults() {
@@ -67,9 +71,11 @@ public record KarstParameters(
                         1.0 / 0.015f,
                         200,
                         80,
-                        0.35,
+                        0.25,
                         0.20 / 0.015f,
-                        50
+                        50,
+                        1.0,
+                        3.0
                 ),
                 new SummitParameters(
                         12,
@@ -85,7 +91,7 @@ public record KarstParameters(
                 new WarpParameters(
                         15,
                         0.010f,
-                        10,
+                        2,
                         0.005f
                 ),
                 new CliffParameters(
@@ -102,7 +108,9 @@ public record KarstParameters(
                         0.0015f,
                         -0.15,
                         70,
-                        3
+                        3,
+                        0.004f,
+                        60
                 )
         );
     }
