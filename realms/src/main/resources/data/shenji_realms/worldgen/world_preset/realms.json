@@ -6,7 +6,7 @@
         "type": "shenji_realms:terrain",
         "biome_source": {
           "type": "minecraft:fixed",
-          "biome": "minecraft:plains"
+          "biome": "minecraft:jungle"
         }
       }
     },

@@ -10,8 +10,8 @@ public record KarstParameters(
 ) {
     public record PillarParameters(
             double minimumRadius,
-            double radiusHeightScale,
-            double radiusRange,
+            double minSlenderness,
+            double maxSlenderness,
             double cellSize,
             double height,
             double heightRange,
@@ -19,9 +19,7 @@ public record KarstParameters(
             double baseWidening,
             double baseTaperHeight,
             double minAspectRatio,
-            double maxAspectRatio,
-            double minRegionalRadiusMultiplier,
-            double maxRegionalRadiusMultiplier
+            double maxAspectRatio
     ) {}
 
     public record SummitParameters(
@@ -69,18 +67,16 @@ public record KarstParameters(
         return new KarstParameters(
                 new PillarParameters(
                         5.0,
-                        0.05,
-                        14.0,
+                        2.0,
+                        8.0,
                         1.0 / 0.015f,
                         200,
                         80,
                         0.25,
-                        0.20 / 0.015f,
+                        0,
                         50,
                         1.0,
-                        3.0,
-                        0.5,
-                        2.0
+                        3.0
                 ),
                 new SummitParameters(
                         12,
@@ -90,7 +86,7 @@ public record KarstParameters(
                 ),
                 new GroundParameters(
                         64,
-                        25,
+                        12,
                         0.008f
                 ),
                 new WarpParameters(
@@ -113,10 +109,10 @@ public record KarstParameters(
                 new RegionParameters(
                         0.0015f,
                         -0.15,
-                        70,
+                        20,
                         3,
                         0.004f,
-                        60
+                        15
                 )
         );
     }

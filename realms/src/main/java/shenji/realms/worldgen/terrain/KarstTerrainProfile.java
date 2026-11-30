@@ -365,15 +365,11 @@ public class KarstTerrainProfile implements TerrainProfile {
 
             double nominalPillarHeight = Math.max(0.0, nominalSummitHeight - foundationHeight);
 
-            double nominalRadius = pillarParams.minimumRadius()
-                    + nominalPillarHeight * pillarParams.radiusHeightScale()
-                    + radiusPrimary * pillarParams.radiusRange();
+            double slenderness = pillarParams.minSlenderness()
+                    + radiusPrimary * (pillarParams.maxSlenderness()
+                    - pillarParams.minSlenderness());
 
-            double regionalMultiplier = pillarParams.minRegionalRadiusMultiplier()
-                    + probability * (pillarParams.maxRegionalRadiusMultiplier()
-                    - pillarParams.minRegionalRadiusMultiplier());
-
-            double finalRadius = nominalRadius * regionalMultiplier;
+            double nominalRadius = Math.max(pillarParams.minimumRadius(), nominalPillarHeight / (2.0 * slenderness));
 
             double aspectRatio = pillarParams.minAspectRatio()
                     + aspectScale * (pillarParams.maxAspectRatio()
@@ -385,7 +381,7 @@ public class KarstTerrainProfile implements TerrainProfile {
                     point.x(),
                     point.z(),
                     nominalSummitHeight,
-                    finalRadius,
+                    nominalRadius,
                     aspectRatio,
                     Math.sin(orientation),
                     Math.cos(orientation)
@@ -414,9 +410,10 @@ public class KarstTerrainProfile implements TerrainProfile {
         double maxSummitHeight = params.pillar().height() + params.pillar().heightRange();
         double minFoundationHeight = params.ground().baseHeight() - params.ground().amplitude();
         double maxPillarHeight = Math.max(0, maxSummitHeight - minFoundationHeight);
-        double maxPillarRadius = params.pillar().maxRegionalRadiusMultiplier() * (params.pillar().minimumRadius()
-                + maxPillarHeight * params.pillar().radiusHeightScale()
-                + params.pillar().radiusRange());
+        double maxPillarRadius = Math.max(
+                params.pillar().minimumRadius(),
+                maxPillarHeight / (2.0 * params.pillar().minSlenderness())
+        );
         double maxCliffRadius = Math.min(maxPillarRadius, params.cliff().radiusCap());
 
         return (maxPillarRadius
