@@ -19,7 +19,9 @@ public record KarstParameters(
             double baseWidening,
             double baseTaperHeight,
             double minAspectRatio,
-            double maxAspectRatio
+            double maxAspectRatio,
+            double minRegionalRadiusMultiplier,
+            double maxRegionalRadiusMultiplier
     ) {}
 
     public record SummitParameters(
@@ -50,7 +52,8 @@ public record KarstParameters(
             double detailAmplitude,
             float detailFrequency,
             double detailHorizontalScale,
-            double detailVerticalScale
+            double detailVerticalScale,
+            double radiusCap
     ) {}
 
     public record RegionParameters(
@@ -75,7 +78,9 @@ public record KarstParameters(
                         0.20 / 0.015f,
                         50,
                         1.0,
-                        3.0
+                        3.0,
+                        0.5,
+                        2.0
                 ),
                 new SummitParameters(
                         12,
@@ -100,9 +105,10 @@ public record KarstParameters(
                         1.0,
                         0.4,
                         0.16,
-                        0.045f,
+                        0.025f,
                         1.0,
-                        0.6
+                        0.6,
+                        20.0
                 ),
                 new RegionParameters(
                         0.0015f,

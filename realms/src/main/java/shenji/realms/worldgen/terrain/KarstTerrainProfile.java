@@ -52,6 +52,7 @@ public class KarstTerrainProfile implements TerrainProfile {
         this.pillarCache = Caffeine.newBuilder().maximumSize(4096).build();
         this.neighborhoodCache = Caffeine.newBuilder().maximumSize(512).build();
 
+        // custom
         this.pillars = noiseFactory.createCellular("karst/pillars", params.pillar().cellSize());
 
         // 2D
@@ -130,13 +131,10 @@ public class KarstTerrainProfile implements TerrainProfile {
         double baseWidening = params.pillar().baseWidening();
         double baseTaperHeight = params.pillar().baseTaperHeight();
 
-        double cliffHorizontalScale = params.cliff().variationHorizontalScale();
-        double cliffVerticalScale = params.cliff().variationVerticalScale();
         double cliffAmplitude = params.cliff().variationAmplitude();
-
-        double cliffDetailHorizontalScale = params.cliff().detailHorizontalScale();
-        double cliffDetailVerticalScale = params.cliff().detailVerticalScale();
         double cliffDetailAmplitude = params.cliff().detailAmplitude();
+
+        double radiusCap = params.cliff().radiusCap();
 
         double bendAmplitude = params.warp().bendAmplitude();
 
@@ -156,18 +154,7 @@ public class KarstTerrainProfile implements TerrainProfile {
         double groundHeight = sampleGroundHeight(x, z);
         double groundDensity = groundHeight - y;
 
-        // cliff and summit detail
-        double radiusVariation = cliffAmplitude * cliffVariation.sample(
-                x * cliffHorizontalScale,
-                y * cliffVerticalScale,
-                z * cliffHorizontalScale);
-        double radiusDetail = cliffDetailAmplitude * cliffDetail.sample(
-                x * cliffDetailHorizontalScale,
-                y * cliffDetailVerticalScale,
-                z * cliffDetailHorizontalScale);
-
-        double radiusCliffVariation = radiusVariation + radiusDetail;
-
+        // summit detail
         double summitDetail = summitDetailAmplitude * summitSecondary.sample(warpedX, warpedZ);
 
         // base widening
@@ -200,8 +187,10 @@ public class KarstTerrainProfile implements TerrainProfile {
             double dx = warpedX - pillar.x();
             double dz = warpedZ - pillar.z();
 
+            double cliffRadius = Math.min(pillar.radius(), radiusCap);
+
             double radiusBound = pillar.radius()
-                    * (1.0 + radiusCliffVariation)
+                    + cliffRadius * (cliffAmplitude + cliffDetailAmplitude)
                     + baseRadiusAddition;
 
             double k = pillar.aspectRatio() * (radiusBound - finalDensity);
@@ -215,7 +204,6 @@ public class KarstTerrainProfile implements TerrainProfile {
                     warped,
                     groundHeight,
                     summitHeight,
-                    radiusCliffVariation,
                     baseRadiusAddition
             );
 
@@ -231,15 +219,48 @@ public class KarstTerrainProfile implements TerrainProfile {
             DomainWarp.Point3D warped,
             double groundHeight,
             double summitHeight,
-            double radiusCliffVariation,
             double baseRadiusAddition
     ) {
         double upwardTaper = params.pillar().upwardTaper();
         double edgeLoss = params.summit().edgeLoss();
         double roundingExponent = params.summit().roundingExponent();
+        double radiusCap = params.cliff().radiusCap();
 
         double pillarRadius = pillar.radius();
         double distance = getDistance(pillar, warped);
+
+        double dx = warped.x() - pillar.x();
+        double dz = warped.z() - pillar.z();
+
+        double projectedScale;
+        if (distance != 0) {
+            projectedScale = pillarRadius / distance;
+        } else {
+            projectedScale = 0;
+        }
+
+        double projectedX = pillar.x() + dx * projectedScale;
+        double projectedZ = pillar.z() + dz * projectedScale;
+
+        double cliffHorizontalScale = params.cliff().variationHorizontalScale();
+        double cliffVerticalScale = params.cliff().variationVerticalScale();
+        double cliffAmplitude = params.cliff().variationAmplitude();
+
+        double cliffDetailHorizontalScale = params.cliff().detailHorizontalScale();
+        double cliffDetailVerticalScale = params.cliff().detailVerticalScale();
+        double cliffDetailAmplitude = params.cliff().detailAmplitude();
+
+        double radiusVariation = cliffAmplitude * cliffVariation.sample(
+                projectedX * cliffHorizontalScale,
+                warped.y() * cliffVerticalScale,
+                projectedZ * cliffHorizontalScale);
+        double radiusDetail = cliffDetailAmplitude * cliffDetail.sample(
+                projectedX * cliffDetailHorizontalScale,
+                warped.y() * cliffDetailVerticalScale,
+                projectedZ * cliffDetailHorizontalScale);
+
+        double radiusCliffVariation = radiusVariation + radiusDetail;
+
 
         // tapered footprint
         double pillarLength = Math.max(1.0, summitHeight - groundHeight);
@@ -248,8 +269,10 @@ public class KarstTerrainProfile implements TerrainProfile {
 
         double taperedRadius = pillarRadius * (1.0 - upwardTaper * taperFactor);
 
+        double cliffRadius = Math.min(pillarRadius, radiusCap);
+
         double effectiveRadius = taperedRadius
-                + radiusCliffVariation * pillarRadius
+                + radiusCliffVariation * cliffRadius
                 + baseRadiusAddition;
 
         double horizontalDensity = effectiveRadius - distance;
@@ -342,9 +365,15 @@ public class KarstTerrainProfile implements TerrainProfile {
 
             double nominalPillarHeight = Math.max(0.0, nominalSummitHeight - foundationHeight);
 
-            double radius = pillarParams.minimumRadius()
+            double nominalRadius = pillarParams.minimumRadius()
                     + nominalPillarHeight * pillarParams.radiusHeightScale()
                     + radiusPrimary * pillarParams.radiusRange();
+
+            double regionalMultiplier = pillarParams.minRegionalRadiusMultiplier()
+                    + probability * (pillarParams.maxRegionalRadiusMultiplier()
+                    - pillarParams.minRegionalRadiusMultiplier());
+
+            double finalRadius = nominalRadius * regionalMultiplier;
 
             double aspectRatio = pillarParams.minAspectRatio()
                     + aspectScale * (pillarParams.maxAspectRatio()
@@ -356,7 +385,7 @@ public class KarstTerrainProfile implements TerrainProfile {
                     point.x(),
                     point.z(),
                     nominalSummitHeight,
-                    radius,
+                    finalRadius,
                     aspectRatio,
                     Math.sin(orientation),
                     Math.cos(orientation)
@@ -385,13 +414,14 @@ public class KarstTerrainProfile implements TerrainProfile {
         double maxSummitHeight = params.pillar().height() + params.pillar().heightRange();
         double minFoundationHeight = params.ground().baseHeight() - params.ground().amplitude();
         double maxPillarHeight = Math.max(0, maxSummitHeight - minFoundationHeight);
-        double maxPillarRadius = params.pillar().minimumRadius()
+        double maxPillarRadius = params.pillar().maxRegionalRadiusMultiplier() * (params.pillar().minimumRadius()
                 + maxPillarHeight * params.pillar().radiusHeightScale()
-                + params.pillar().radiusRange();
+                + params.pillar().radiusRange());
+        double maxCliffRadius = Math.min(maxPillarRadius, params.cliff().radiusCap());
 
         return (maxPillarRadius
-                * (1.0 + params.cliff().variationAmplitude() + params.cliff().detailAmplitude())
-                + params.pillar().baseWidening()) * params.pillar().maxAspectRatio();
+                + (maxCliffRadius * (params.cliff().variationAmplitude() + params.cliff().detailAmplitude())
+                + params.pillar().baseWidening())) * params.pillar().maxAspectRatio();
     }
 
     // benchmark

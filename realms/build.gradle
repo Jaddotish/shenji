@@ -1,6 +1,26 @@
+repositories {
+    maven {
+        name = 'Modrinth'
+        url = 'https://api.modrinth.com/maven'
+        content {
+            includeGroup 'maven.modrinth'
+        }
+    }
+}
+
+configurations {
+    shaderRuntime {
+        canBeConsumed = false
+        canBeResolved = true
+    }
+}
+
 dependencies {
     implementation project(':framework')
     implementation "net.fabricmc.fabric-api:fabric-api:${fabric_api_version}"
+
+    shaderRuntime "maven.modrinth:iris:${iris_version}"
+    shaderRuntime "maven.modrinth:sodium:${sodium_version}"
 
     def caffeine = "com.github.ben-manes.caffeine:caffeine:${caffeine_version}"
     implementation caffeine
@@ -13,6 +33,13 @@ loom {
         client {
             generateRunConfig = true
             preferGradleTask = true
+            runDir 'run'
         }
+    }
+}
+
+if (!providers.gradleProperty('withoutShaders').isPresent()) {
+    tasks.named('runClient') {
+        classpath configurations.shaderRuntime
     }
 }
