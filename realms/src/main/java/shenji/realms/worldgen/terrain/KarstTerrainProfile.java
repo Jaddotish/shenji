@@ -41,10 +41,32 @@ public class KarstTerrainProfile implements TerrainProfile {
             double radius,
             double aspectRatio,
             double sinOrientation,
-            double cosOrientation
+            double cosOrientation,
+            List<LobeData> lobes,
+            List<FractureData> fractures,
+            double foundationHeight,
+            double supportRadius
     ) {}
     private final Cache<CellKey, List<PillarData>> pillarCache;
     private final Cache<CellKey, List<PillarData>> neighborhoodCache;
+
+    private record FractureData(
+            double sinOrientation,
+            double cosOrientation,
+            double startHeight,
+            double directionalRadius,
+            double depth,
+            double recoveryLength,
+            double shoulderSlope
+    ) {}
+
+    private record LobeData(
+            double localU,
+            double localV,
+            double radiusScale,
+            double heightScale,
+            double aspectScale
+    ) {}
 
     public KarstTerrainProfile(NoiseFactory noiseFactory, KarstParameters params) {
         this.params = params;
@@ -189,13 +211,15 @@ public class KarstTerrainProfile implements TerrainProfile {
 
             double cliffRadius = Math.min(pillar.radius(), radiusCap);
 
-            double radiusBound = pillar.radius()
-                    + cliffRadius * (cliffAmplitude + cliffDetailAmplitude)
-                    + baseRadiusAddition;
+            double radiusBound = pillar.supportRadius()
+                    + pillar.aspectRatio() * (
+                    cliffRadius * (cliffAmplitude + cliffDetailAmplitude)
+                    + baseRadiusAddition
+            );
 
-            double k = pillar.aspectRatio() * (radiusBound - finalDensity);
+            double bound = radiusBound + pillar.aspectRatio() * Math.max(0.0, -finalDensity);
 
-            if (k <= 0.0 || dx * dx + dz * dz >= k * k) {
+            if (bound <= 0.0 || dx * dx + dz * dz >= bound * bound) {
                 continue;
             }
 
@@ -213,6 +237,8 @@ public class KarstTerrainProfile implements TerrainProfile {
         return finalDensity;
     }
 
+
+
     // terrain geo
     private double samplePillarDensity(
             PillarData pillar,
@@ -221,26 +247,104 @@ public class KarstTerrainProfile implements TerrainProfile {
             double summitHeight,
             double baseRadiusAddition
     ) {
+        // main rock mass
+        double density = sampleRockMassDensity(
+                pillar.x(),
+                pillar.z(),
+                pillar.radius(),
+                pillar.aspectRatio(),
+                pillar.sinOrientation(),
+                pillar.cosOrientation(),
+                pillar.foundationHeight(),
+                pillar.nominalSummitHeight(),
+                groundHeight,
+                summitHeight,
+                baseRadiusAddition,
+                warped,
+                pillar.fractures()
+        );
+
+        // secondary rock masses
+        for (var lobe : pillar.lobes()) {
+            double lobeCenterX = pillar.x()
+                    + lobe.localU() * pillar.cosOrientation()
+                    - lobe.localV() * pillar.sinOrientation();
+
+            double lobeCenterZ = pillar.z()
+                    + lobe.localU() * pillar.sinOrientation()
+                    + lobe.localV() * pillar.cosOrientation();
+
+            double lobeRadius = pillar.radius() * lobe.radiusScale();
+
+            double lobeAspect = Math.clamp(
+                    pillar.aspectRatio() * lobe.aspectScale(),
+                    1.0, params.pillar().maxAspectRatio()
+            );
+
+            double lobeNominalSummit = pillar.foundationHeight()
+                    + (pillar.nominalSummitHeight() - pillar.foundationHeight())
+                    * lobe.heightScale();
+
+            double lobeSummit = pillar.foundationHeight()
+                    + (summitHeight - pillar.foundationHeight())
+                    * lobe.heightScale();
+
+            double lobeDensity = sampleRockMassDensity(
+                    lobeCenterX,
+                    lobeCenterZ,
+                    lobeRadius,
+                    lobeAspect,
+                    pillar.sinOrientation(),
+                    pillar.cosOrientation(),
+                    pillar.foundationHeight(),
+                    lobeNominalSummit,
+                    groundHeight,
+                    lobeSummit,
+                    baseRadiusAddition,
+                    warped,
+                    List.of()
+            );
+
+            density = Math.max(density, lobeDensity);
+        }
+
+        return density;
+    }
+
+    private double sampleRockMassDensity(
+            double centerX,
+            double centerZ,
+            double pillarRadius,
+            double aspectRatio,
+            double sinOrientation,
+            double cosOrientation,
+            double foundationHeight,
+            double nominalSummitHeight,
+            double groundHeight,
+            double summitHeight,
+            double baseRadiusAddition,
+            DomainWarp.Point3D warped,
+            List<FractureData> fractures
+    ) {
         double upwardTaper = params.pillar().upwardTaper();
         double edgeLoss = params.summit().edgeLoss();
         double roundingExponent = params.summit().roundingExponent();
         double radiusCap = params.cliff().radiusCap();
 
-        double pillarRadius = pillar.radius();
-        double distance = getDistance(pillar, warped);
+        double dx = warped.x() - centerX;
+        double dz = warped.z() - centerZ;
 
-        double dx = warped.x() - pillar.x();
-        double dz = warped.z() - pillar.z();
+        double u = dx * cosOrientation + dz * sinOrientation;
+        double v = -dx * sinOrientation + dz * cosOrientation;
 
-        double projectedScale;
-        if (distance != 0) {
-            projectedScale = pillarRadius / distance;
-        } else {
-            projectedScale = 0;
-        }
+        double distance = Math.hypot(u / aspectRatio, v);
 
-        double projectedX = pillar.x() + dx * projectedScale;
-        double projectedZ = pillar.z() + dz * projectedScale;
+        double projectedScale = distance != 0.0
+                ? pillarRadius / distance
+                : 0.0;
+
+        double projectedX = centerX + dx * projectedScale;
+        double projectedZ = centerZ + dz * projectedScale;
 
         double cliffHorizontalScale = params.cliff().variationHorizontalScale();
         double cliffVerticalScale = params.cliff().variationVerticalScale();
@@ -253,14 +357,16 @@ public class KarstTerrainProfile implements TerrainProfile {
         double radiusVariation = cliffAmplitude * cliffVariation.sample(
                 projectedX * cliffHorizontalScale,
                 warped.y() * cliffVerticalScale,
-                projectedZ * cliffHorizontalScale);
+                projectedZ * cliffHorizontalScale
+        );
+
         double radiusDetail = cliffDetailAmplitude * cliffDetail.sample(
                 projectedX * cliffDetailHorizontalScale,
                 warped.y() * cliffDetailVerticalScale,
-                projectedZ * cliffDetailHorizontalScale);
+                projectedZ * cliffDetailHorizontalScale
+        );
 
         double radiusCliffVariation = radiusVariation + radiusDetail;
-
 
         // tapered footprint
         double pillarLength = Math.max(1.0, summitHeight - groundHeight);
@@ -280,12 +386,64 @@ public class KarstTerrainProfile implements TerrainProfile {
         // summit geo
         double normalizedDistance = Math.min(1.0, distance / pillarRadius);
 
-        double roundedSummit = summitHeight
-                - edgeLoss * Math.pow(normalizedDistance, roundingExponent);
+        double roundedSummit = summitHeight - edgeLoss * Math.pow(normalizedDistance, roundingExponent);
 
         double verticalDensity = roundedSummit - warped.y();
 
-        return Math.min(horizontalDensity, verticalDensity);
+        double density = Math.min(horizontalDensity, verticalDensity);
+
+        // fractures
+        double formationHeight = Math.max(1.0, nominalSummitHeight - foundationHeight);
+
+        double nominalRelativeHeight = Math.clamp(
+                (warped.y() - foundationHeight) / formationHeight,
+                0.0, 1.0
+        );
+
+        double nominalTaper = 1.0 - upwardTaper * nominalRelativeHeight;
+
+        for (var fracture : fractures) {
+            double projection = dx * fracture.cosOrientation() + dz * fracture.sinOrientation();
+
+            double elapsedHeight = warped.y() - fracture.startHeight();
+
+            double recovery = Math.clamp(
+                    elapsedHeight / fracture.recoveryLength(),
+                    0.0, 1.0
+            );
+
+            double remainingDepth = fracture.depth() * (1.0 - recovery);
+
+            double directionalExtent = fracture.directionalRadius() * nominalTaper;
+
+            double planeOffset = directionalExtent - remainingDepth;
+
+            double startRelativeHeight = Math.clamp(
+                    (fracture.startHeight() - foundationHeight) / formationHeight,
+                    0.0, 1.0
+            );
+
+            double startExtent = fracture.directionalRadius() * (1.0 - upwardTaper * startRelativeHeight);
+
+            double initialOffset = startExtent - fracture.depth();
+
+            double shoulderHeight = fracture.startHeight()
+                    + (projection - initialOffset)
+                    * fracture.shoulderSlope();
+
+            double faceDensity = planeOffset - projection;
+            double shoulderDensity = shoulderHeight - warped.y();
+
+            double endDensity = warped.y() - fracture.startHeight() - fracture.recoveryLength();
+
+            double fractureDensity = Math.max(Math.max(faceDensity, shoulderDensity), endDensity);
+
+            fractureDensity = Math.max(fractureDensity, horizontalDensity - remainingDepth);
+
+            density = Math.min(density, fractureDensity);
+        }
+
+        return density;
     }
 
     private static double getDistance(PillarData pillar, DomainWarp.Point3D warped) {
@@ -323,7 +481,60 @@ public class KarstTerrainProfile implements TerrainProfile {
         return groundBaseHeight + groundRidge + groundAmplitude * ground.sample(x, z) + foundationAmplitude * smoothstep;
     }
 
-    // pillar gen and caching
+    private List<LobeData> generateLobes(long seed, double radius, double foundationHeight, double summitHeight) {
+        List<LobeData> lobes = new ArrayList<>();
+
+        double height = summitHeight - foundationHeight;
+        if (height <= 0.0 || radius <= 0.0) {
+            return List.of();
+        }
+
+        long countHash = Hashing.mix(seed ^ 0x3b57c3d1a42d8e19L);
+        int lobeCount = Hashing.hashToUnitDouble(countHash) < 0.65 ? 1 : 2;
+
+        double baseAngle = 2.0 * Math.PI * Hashing.hashToUnitDouble(
+                Hashing.mix(seed ^ 0x71d4e0b5f84c29a3L)
+        );
+
+        for (int i = 0; i < lobeCount; i++) {
+            long lobeSeed = Hashing.mix(seed ^ (0x9e3779b97f4a7c15L * (i + 1L)));
+
+            double jitter = Math.toRadians(30.0) * Hashing.hashToSignedDouble(
+                    Hashing.mix(lobeSeed ^ 0x1f8c57a4b6e29d73L)
+            );
+
+            double angle = baseAngle
+                    + i * (2.0 * Math.PI / lobeCount)
+                    + jitter;
+
+            double offsetMagnitude = radius * (
+                    0.35 + 0.30 * Hashing.hashToUnitDouble(
+                            Hashing.mix(lobeSeed ^ 0x2dc8af1357e41b69L)
+                    )
+            );
+
+            double radiusScale = 0.45 + 0.25 * Hashing.hashToUnitDouble(
+                    Hashing.mix(lobeSeed ^ 0x64a7e9b3d12fc851L)
+            );
+            double heightScale = 0.45 + 0.35 * Hashing.hashToUnitDouble(
+                    Hashing.mix(lobeSeed ^ 0x8a51cf20d76eb349L)
+            );
+            double aspectScale = 0.75 + 0.25 * Hashing.hashToUnitDouble(
+                    Hashing.mix(lobeSeed ^ 0xc52b0d94e1fa6873L)
+            );
+
+            lobes.add(new LobeData(
+                    Math.cos(angle) * offsetMagnitude,
+                    Math.sin(angle) * offsetMagnitude,
+                    radiusScale,
+                    heightScale,
+                    aspectScale
+            ));
+        }
+
+        return List.copyOf(lobes);
+    }
+
     private List<PillarData> generateCellPillars(CellKey key) {
         var pillarParams = params.pillar();
         var regionParams = params.region();
@@ -377,6 +588,37 @@ public class KarstTerrainProfile implements TerrainProfile {
 
             double orientation = orientationScale * Math.PI;
 
+            List<LobeData> lobes = generateLobes(
+                    point.seed(),
+                    nominalRadius,
+                    foundationHeight,
+                    nominalSummitHeight
+            );
+
+            double supportRadius = nominalRadius * aspectRatio;
+
+            for (var lobe : lobes) {
+                double offsetDistance = Math.hypot(lobe.localU(), lobe.localV());
+
+                double lobeRadius = nominalRadius * lobe.radiusScale();
+
+                double lobeAspect = Math.clamp(
+                        aspectRatio * lobe.aspectScale(),
+                        1.0, pillarParams.maxAspectRatio()
+                );
+
+                supportRadius = Math.max(supportRadius, offsetDistance + lobeRadius * lobeAspect);
+            }
+
+            List<FractureData> fractures = generateFractures(
+                    point.seed(),
+                    nominalRadius,
+                    foundationHeight,
+                    nominalSummitHeight,
+                    aspectRatio,
+                    orientation
+            );
+
             result.add(new PillarData(
                     point.x(),
                     point.z(),
@@ -384,7 +626,11 @@ public class KarstTerrainProfile implements TerrainProfile {
                     nominalRadius,
                     aspectRatio,
                     Math.sin(orientation),
-                    Math.cos(orientation)
+                    Math.cos(orientation),
+                    lobes,
+                    fractures,
+                    foundationHeight,
+                    supportRadius
             ));
         }
 
@@ -406,6 +652,80 @@ public class KarstTerrainProfile implements TerrainProfile {
         return List.copyOf(list);
     }
 
+    private List<FractureData> generateFractures(
+            long seed,
+            double radius,
+            double foundationHeight,
+            double summitHeight,
+            double aspectRatio,
+            double orientation
+    ) {
+        List<FractureData> fractures = new ArrayList<>();
+
+        double height = summitHeight - foundationHeight;
+
+        if (height <= 0.0) {
+            return List.of();
+        }
+
+        int fractureCount = 3;
+
+        for (int i = 0; i < fractureCount; i++) {
+            long fractureSeed = Hashing.mix(seed ^ (i + 1L));
+
+            double directionPrimary = Hashing.hashToUnitDouble(
+                    Hashing.mix(fractureSeed ^ 0x8cb92ba72f3d8dd7L)
+            );
+            double heightPrimary = Hashing.hashToUnitDouble(
+                    Hashing.mix(fractureSeed ^ 0xd6e8feb86659fd93L)
+            );
+            double depthPrimary = Hashing.hashToUnitDouble(
+                    Hashing.mix(fractureSeed ^ 0x94d049bb133111ebL)
+            );
+            double lengthPrimary = Hashing.hashToUnitDouble(
+                    Hashing.mix(fractureSeed ^ 0xdb4f0b9175ae2165L)
+            );
+            double slopePrimary = Hashing.hashToSignedDouble(
+                    Hashing.mix(fractureSeed ^ 0xa24baed4963ee407L)
+            );
+
+            double angle = directionPrimary * 2.0 * Math.PI;
+
+            double relativeAngle = angle - orientation;
+
+            double c = Math.cos(relativeAngle);
+            double s = Math.sin(relativeAngle);
+
+            double directionalRadius = radius * Math.hypot(aspectRatio * c, s);
+
+            double startHeight = foundationHeight + height * (0.15 + 0.65 * heightPrimary);
+
+            double depthFraction = depthPrimary < 0.5
+                    ? 0.03 + 0.10 * depthPrimary
+                    : 0.08 + 0.08 * (depthPrimary - 0.5);
+
+            double depth = directionalRadius * depthFraction;
+
+            double recoveryLength = height * (1.20 + 0.80 * lengthPrimary);
+
+            double shoulderAngle = Math.toRadians(10.0) * slopePrimary * slopePrimary * slopePrimary;
+
+            double shoulderSlope = Math.tan(shoulderAngle);
+
+            fractures.add(new FractureData(
+                    Math.sin(angle),
+                    Math.cos(angle),
+                    startHeight,
+                    directionalRadius,
+                    depth,
+                    recoveryLength,
+                    shoulderSlope
+            ));
+        }
+
+        return List.copyOf(fractures);
+    }
+
     private double calculateMaxRadius() {
         double maxSummitHeight = params.pillar().height() + params.pillar().heightRange();
         double minFoundationHeight = params.ground().baseHeight() - params.ground().amplitude();
@@ -416,9 +736,23 @@ public class KarstTerrainProfile implements TerrainProfile {
         );
         double maxCliffRadius = Math.min(maxPillarRadius, params.cliff().radiusCap());
 
-        return (maxPillarRadius
-                + (maxCliffRadius * (params.cliff().variationAmplitude() + params.cliff().detailAmplitude())
-                + params.pillar().baseWidening())) * params.pillar().maxAspectRatio();
+        double maxAspect = params.pillar().maxAspectRatio();
+
+        double maxCoreSupport = maxPillarRadius * maxAspect;
+
+        double maxLobeSupport = maxPillarRadius * 0.65
+                + maxPillarRadius * 0.70 * maxAspect;
+
+        double maxSupportRadius = Math.max(
+                maxCoreSupport,
+                maxLobeSupport
+        );
+
+        return maxSupportRadius + maxAspect * (
+                maxCliffRadius * (
+                        params.cliff().variationAmplitude() + params.cliff().detailAmplitude()
+                ) + params.pillar().baseWidening()
+        );
     }
 
     // benchmark

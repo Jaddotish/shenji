@@ -99,11 +99,11 @@ public record KarstParameters(
                         0.24,
                         0.01f,
                         1.0,
-                        0.4,
+                        1.0,
                         0.16,
                         0.025f,
                         1.0,
-                        0.6,
+                        1.2,
                         20.0
                 ),
                 new RegionParameters(
