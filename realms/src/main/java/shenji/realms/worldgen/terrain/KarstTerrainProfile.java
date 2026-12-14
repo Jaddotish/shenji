@@ -12,6 +12,7 @@ import shenji.realms.worldgen.noise.util.Hashing;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.SplittableRandom;
 
 public class KarstTerrainProfile implements TerrainProfile {
 
@@ -505,10 +506,12 @@ public class KarstTerrainProfile implements TerrainProfile {
 
         double normalizedRidgeWidth = distribution.ridgeWidth() / distribution.cellSize();
 
-        return 1.0 - Math.clamp(
+        double density = 1.0 - Math.clamp(
                 difference / normalizedRidgeWidth,
                 0.0, 1.0
         );
+
+        return density * density;
     }
 
     private double sampleGroundHeight(double x, double z) {
@@ -662,7 +665,7 @@ public class KarstTerrainProfile implements TerrainProfile {
                     orientation
             );
 
-            result.add(new PillarData(
+            var anchor = new PillarData(
                     point.x(),
                     point.z(),
                     nominalSummitHeight,
@@ -674,7 +677,11 @@ public class KarstTerrainProfile implements TerrainProfile {
                     fractures,
                     foundationHeight,
                     supportRadius
-            ));
+            );
+
+            result.add(anchor);
+
+            result.addAll(generateCompanions(anchor, point.seed()));
         }
 
         return List.copyOf(result);
@@ -769,6 +776,112 @@ public class KarstTerrainProfile implements TerrainProfile {
         return List.copyOf(fractures);
     }
 
+    private List<PillarData> generateCompanions(PillarData anchor, long seed) {
+        var companion = params.companion();
+
+        var random = new SplittableRandom(Hashing.mix(seed ^ 0x6a09e667f3bcc909L));
+
+        if (random.nextDouble() >= companion.generationChance()) {
+            return List.of();
+        }
+
+        List<PillarData> result = new ArrayList<>();
+
+        int candidateCount = random.nextInt(1, companion.maxCandidates() + 1);
+
+        double groupDirection = random.nextDouble() * 2.0 * Math.PI;
+
+        double angularSpread = Math.toRadians(100.0 + 120.0 * random.nextDouble());
+
+        for (int i = 0; i < candidateCount; i++) {
+            double radius = companion.minRadius()
+                    + random.nextDouble()
+                    * (companion.maxRadius() - companion.minRadius());
+
+            double height = companion.minHeight()
+                    + random.nextDouble()
+                    * (companion.maxHeight() - companion.minHeight());
+
+            double u = random.nextDouble();
+            double slendernessLimit = companion.minSlendernessLimit()
+                    + u * u * (companion.maxSlendernessLimit() - companion.minSlendernessLimit());
+
+            radius = Math.max(radius, height / (2.0 * slendernessLimit));
+
+            double aspectRatio = 1.0 + random.nextDouble()
+                    * (companion.maxAspectRatio() - 1.0);
+
+            double orientation = random.nextDouble() * Math.PI;
+
+            double supportRadius = radius * aspectRatio;
+
+            for (int attempt = 0; attempt < 4; attempt++) {
+                double direction = groupDirection
+                        + (random.nextDouble() - 0.5)
+                        * angularSpread;
+
+                double anchorExtent = calculateFormationExtent(anchor, direction);
+
+                double gap = companion.minGap()
+                        + random.nextDouble()
+                        * (companion.maxGap() - companion.minGap());
+
+                double offset = anchorExtent * 0.85 + supportRadius + gap;
+
+                double x = anchor.x() + Math.cos(direction) * offset;
+                double z = anchor.z() + Math.sin(direction) * offset;
+
+                if (!hasCompanionClearance(x, z, supportRadius, result)) {
+                    continue;
+                }
+
+                if (random.nextDouble() >= sampleDistributionDensity(x, z)) {
+                    break;
+                }
+
+                double foundationHeight = sampleGroundHeight(x, z);
+
+                result.add(new PillarData(
+                        x,
+                        z,
+                        foundationHeight + height,
+                        radius,
+                        aspectRatio,
+                        Math.sin(orientation),
+                        Math.cos(orientation),
+                        List.of(),
+                        List.of(),
+                        foundationHeight,
+                        supportRadius
+                ));
+
+                break;
+            }
+        }
+
+        return List.copyOf(result);
+    }
+
+    private boolean hasCompanionClearance(
+            double x,
+            double z,
+            double supportRadius,
+            List<PillarData> companions
+    ) {
+        for (var other : companions) {
+            double minimumDistance = supportRadius + other.supportRadius();
+
+            double dx = x - other.x();
+            double dz = z - other.z();
+
+            if (dx * dx + dz * dz < minimumDistance * minimumDistance) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     private double calculateMaxRadius() {
         double maxSummitHeight = params.pillar().height() + params.pillar().heightRange();
         double minFoundationHeight = params.ground().baseHeight() - params.ground().amplitude();
@@ -791,11 +904,80 @@ public class KarstTerrainProfile implements TerrainProfile {
                 maxLobeSupport
         );
 
-        return maxSupportRadius + maxAspect * (
-                maxCliffRadius * (
-                        params.cliff().variationAmplitude() + params.cliff().detailAmplitude()
-                ) + params.pillar().baseWidening()
+        double maxAnchorExtent = maxSupportRadius
+                + maxAspect * (
+                    maxCliffRadius * (
+                            params.cliff().variationAmplitude()
+                            + params.cliff().detailAmplitude()
+                    )
+                    + params.pillar().baseWidening()
+                );
+
+        double maxCompanionExtent = Math.max(
+                params.companion().maxRadius(),
+                params.companion().maxHeight() / (2.0 * params.companion().minSlendernessLimit())
         );
+
+
+        return maxAnchorExtent
+                + 2.0 * maxCompanionExtent
+                + params.companion().maxGap();
+    }
+
+    private double calculateMassExtent(
+            double radius,
+            double aspectRatio,
+            double localCos,
+            double localSin
+    ) {
+        double cliffRadius = Math.min(radius, params.cliff().radiusCap());
+
+        double expandedRadius = radius + cliffRadius *
+                (params.cliff().variationAmplitude() + params.cliff().detailAmplitude())
+                + params.pillar().baseWidening();
+
+        return expandedRadius * Math.hypot(aspectRatio * localCos, localSin);
+    }
+
+    private double calculateFormationExtent(PillarData pillar, double direction) {
+        double c = Math.cos(direction);
+        double s = Math.sin(direction);
+
+        double localCos = c * pillar.cosOrientation()
+                + s * pillar.sinOrientation();
+
+        double localSin = -c * pillar.sinOrientation()
+                + s * pillar.cosOrientation();
+
+        double extent = calculateMassExtent(
+                pillar.radius(),
+                pillar.aspectRatio(),
+                localCos,
+                localSin
+        );
+
+        for (var lobe : pillar.lobes()) {
+            double offset = lobe.localU() * localCos + lobe.localV() * localSin;
+
+            double lobeRadius = pillar.radius() * lobe.radiusScale();
+
+            double lobeAspect = Math.clamp(
+                    pillar.aspectRatio() * lobe.aspectScale(),
+                    1.0,
+                    params.pillar().maxAspectRatio()
+            );
+
+            double lobeExtent = offset + calculateMassExtent(
+                    lobeRadius,
+                    lobeAspect,
+                    localCos,
+                    localSin
+            );
+
+            extent = Math.max(extent, lobeExtent);
+        }
+
+        return extent;
     }
 
     // benchmark

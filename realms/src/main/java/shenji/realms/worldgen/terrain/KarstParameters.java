@@ -7,7 +7,8 @@ public record KarstParameters(
         WarpParameters warp,
         CliffParameters cliff,
         RegionParameters region,
-        DistributionParameters distribution
+        DistributionParameters distribution,
+        CompanionParameters companion
 ) {
     public record PillarParameters(
             double minimumRadius,
@@ -73,6 +74,20 @@ public record KarstParameters(
             float secondaryWarpFrequency
     ) {}
 
+    public record CompanionParameters(
+            double generationChance,
+            int maxCandidates,
+            double minRadius,
+            double maxRadius,
+            double minHeight,
+            double maxHeight,
+            double minSlendernessLimit,
+            double maxSlendernessLimit,
+            double maxAspectRatio,
+            double minGap,
+            double maxGap
+    ) {}
+
     public static KarstParameters defaults() {
         return new KarstParameters(
                 new PillarParameters(
@@ -126,12 +141,26 @@ public record KarstParameters(
                 ),
 
                 new DistributionParameters(
-                        320.0,
-                        176.0,
-                        256.0,
-                        0.0025f,
-                        64.0,
-                        0.009375f
+                        560.0,
+                        308.0,
+                        448.0,
+                        0.00142857f,
+                        112.0,
+                        0.00535714f
+                ),
+
+                new CompanionParameters(
+                        0.65,
+                        12,
+                        3.0,
+                        7.0,
+                        30.0,
+                        190.0,
+                        12.0,
+                        24.0,
+                        1.6,
+                        -3.0,
+                        12.0
                 )
         );
     }
