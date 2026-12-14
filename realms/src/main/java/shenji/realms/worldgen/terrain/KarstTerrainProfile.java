@@ -25,11 +25,17 @@ public class KarstTerrainProfile implements TerrainProfile {
     private final NoiseSampler2D summitSecondary;
     private final NoiseSampler2D region;
     private final NoiseSampler2D foundationRidges;
+    private final NoiseSampler2D distributionPrimaryWarpX;
+    private final NoiseSampler2D distributionPrimaryWarpZ;
+    private final NoiseSampler2D distributionSecondaryWarpX;
+    private final NoiseSampler2D distributionSecondaryWarpZ;
+    private final NoiseSampler2D distributionCells;
 
     private final NoiseSampler3D cliffVariation;
     private final NoiseSampler3D cliffDetail;
     private final NoiseSampler3D bendX;
     private final NoiseSampler3D bendZ;
+
 
     private final int cellSearchRadius;
 
@@ -74,6 +80,8 @@ public class KarstTerrainProfile implements TerrainProfile {
         this.pillarCache = Caffeine.newBuilder().maximumSize(4096).build();
         this.neighborhoodCache = Caffeine.newBuilder().maximumSize(512).build();
 
+        var distribution = params.distribution();
+
         // custom
         this.pillars = noiseFactory.createCellular("karst/pillars", params.pillar().cellSize());
 
@@ -112,6 +120,34 @@ public class KarstTerrainProfile implements TerrainProfile {
             noise.SetFrequency(params.region().ridgeFrequency());
             noise.SetFractalType(FastNoiseLite.FractalType.Ridged);
             noise.SetFractalOctaves(3);
+        });
+
+        this.distributionPrimaryWarpX = noiseFactory.create2D("karst/distribution_primary_warp_x", noise -> {
+            noise.SetNoiseType(FastNoiseLite.NoiseType.Perlin);
+            noise.SetFrequency(distribution.primaryWarpFrequency());
+        });
+
+        this.distributionPrimaryWarpZ = noiseFactory.create2D("karst/distribution_primary_warp_z", noise -> {
+            noise.SetNoiseType(FastNoiseLite.NoiseType.Perlin);
+            noise.SetFrequency(distribution.primaryWarpFrequency());
+        });
+
+        this.distributionSecondaryWarpX = noiseFactory.create2D("karst/distribution_secondary_warp_x", noise -> {
+            noise.SetNoiseType(FastNoiseLite.NoiseType.Perlin);
+            noise.SetFrequency(distribution.secondaryWarpFrequency());
+        });
+
+        this.distributionSecondaryWarpZ = noiseFactory.create2D("karst/distribution_secondary_warp_z", noise -> {
+            noise.SetNoiseType(FastNoiseLite.NoiseType.Perlin);
+            noise.SetFrequency(distribution.secondaryWarpFrequency());
+        });
+
+        this.distributionCells = noiseFactory.create2D("karst/distribution_cells", noise -> {
+            noise.SetNoiseType(FastNoiseLite.NoiseType.Cellular);
+            noise.SetCellularDistanceFunction(FastNoiseLite.CellularDistanceFunction.Euclidean);
+            noise.SetCellularReturnType(FastNoiseLite.CellularReturnType.Distance2Sub);
+            noise.SetFractalType(FastNoiseLite.FractalType.None);
+            noise.SetFrequency((float) (1.0 / distribution.cellSize()));
         });
 
         // 3D
@@ -446,21 +482,33 @@ public class KarstTerrainProfile implements TerrainProfile {
         return density;
     }
 
-    private static double getDistance(PillarData pillar, DomainWarp.Point3D warped) {
-        double aspectRatio = pillar.aspectRatio();
-        double cosOrientation = pillar.cosOrientation();
-        double sinOrientation = pillar.sinOrientation();
-        double centerX = pillar.x();
-        double centerZ = pillar.z();
+    private double sampleDistributionDensity(double x, double z) {
+        var distribution = params.distribution();
 
-        double dx = warped.x() - centerX;
-        double dz = warped.z() - centerZ;
+        var warped = DomainWarp.warp(
+                new DomainWarp.Point2D(x, z),
 
-        double u = dx * cosOrientation + dz * sinOrientation;
-        double v = -dx * sinOrientation + dz * cosOrientation;
+                (sx, sz) ->
+                        distribution.primaryWarpAmplitude()
+                        * distributionPrimaryWarpX.sample(sx, sz)
+                        + distribution.secondaryWarpAmplitude()
+                        * distributionSecondaryWarpX.sample(sx, sz),
 
-        double distance = Math.hypot(u / aspectRatio, v);
-        return distance;
+                (sx, sz) ->
+                        distribution.primaryWarpAmplitude()
+                        * distributionPrimaryWarpZ.sample(sx, sz)
+                        + distribution.secondaryWarpAmplitude()
+                        * distributionSecondaryWarpZ.sample(sx, sz)
+        );
+
+        double difference = distributionCells.sample(warped.x(), warped.z()) + 1.0;
+
+        double normalizedRidgeWidth = distribution.ridgeWidth() / distribution.cellSize();
+
+        return 1.0 - Math.clamp(
+                difference / normalizedRidgeWidth,
+                0.0, 1.0
+        );
     }
 
     private double sampleGroundHeight(double x, double z) {
@@ -541,16 +589,11 @@ public class KarstTerrainProfile implements TerrainProfile {
 
         List<PillarData> result = new ArrayList<>();
 
-        double threshold = regionParams.densityThreshold();
-
         for (int i = 0; i < regionParams.pointsPerCell(); i++) {
             var point = pillars.getFeaturePoint(key.x(), key.z(), i);
 
             // regional retention
-            double probability = Math.clamp(
-                    (region.sample(point.x(), point.z()) - threshold) / (1.0 - threshold),
-                    0.0, 1.0
-            );
+            double probability = sampleDistributionDensity(point.x(), point.z());
 
             long retentionHash = Hashing.mix(
                     point.seed() ^ 0x8cb92ba72f3d8dd7L

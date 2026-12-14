@@ -6,7 +6,8 @@ public record KarstParameters(
         GroundParameters ground,
         WarpParameters warp,
         CliffParameters cliff,
-        RegionParameters region
+        RegionParameters region,
+        DistributionParameters distribution
 ) {
     public record PillarParameters(
             double minimumRadius,
@@ -63,6 +64,15 @@ public record KarstParameters(
             double ridgeAmplitude
     ) {}
 
+    public record DistributionParameters(
+            double cellSize,
+            double ridgeWidth,
+            double primaryWarpAmplitude,
+            float primaryWarpFrequency,
+            double secondaryWarpAmplitude,
+            float secondaryWarpFrequency
+    ) {}
+
     public static KarstParameters defaults() {
         return new KarstParameters(
                 new PillarParameters(
@@ -113,6 +123,15 @@ public record KarstParameters(
                         3,
                         0.004f,
                         15
+                ),
+
+                new DistributionParameters(
+                        320.0,
+                        176.0,
+                        256.0,
+                        0.0025f,
+                        64.0,
+                        0.009375f
                 )
         );
     }

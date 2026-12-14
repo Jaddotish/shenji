@@ -28,4 +28,11 @@ public class DomainWarp {
         Point3D xSheared = shearX(point, displacementX);
         return shearZ(xSheared, displacementZ);
     }
+
+    public static Point2D warp(Point2D point, NoiseSampler2D displacementX, NoiseSampler2D displacementZ) {
+        double x = point.x();
+        double z = point.z();
+
+        return new Point2D(x + displacementX.sample(x, z), z + displacementZ.sample(x, z));
+    }
 }
