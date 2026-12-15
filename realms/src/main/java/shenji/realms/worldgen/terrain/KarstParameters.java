@@ -19,8 +19,6 @@ public record KarstParameters(
             double height,
             double heightRange,
             double upwardTaper,
-            double baseWidening,
-            double baseTaperHeight,
             double minAspectRatio,
             double maxAspectRatio
     ) {}
@@ -114,8 +112,6 @@ public record KarstParameters(
                         200,
                         80,
                         0.25,
-                        0,
-                        50,
                         1.0,
                         3.0
                 ),
