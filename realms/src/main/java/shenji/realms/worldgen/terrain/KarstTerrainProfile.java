@@ -75,6 +75,15 @@ public class KarstTerrainProfile implements TerrainProfile {
             double aspectScale
     ) {}
 
+    private record ConstituentData(
+            double localU,
+            double localV,
+            double radius,
+            double heightScale,
+            double aspectRatio,
+            double orientation
+    ) {}
+
     public KarstTerrainProfile(NoiseFactory noiseFactory, KarstParameters params) {
         this.params = params;
         this.cellSearchRadius = (int) Math.ceil(calculateMaxRadius() / params.pillar().cellSize());
@@ -586,6 +595,155 @@ public class KarstTerrainProfile implements TerrainProfile {
         return List.copyOf(lobes);
     }
 
+    private List<ConstituentData> generateConstituents(
+            PillarData anchor,
+            SplittableRandom random
+    ) {
+        var subdivision = params.subdivision();
+
+        double envelopeRadius = anchor.radius();
+
+        int targetCount = random.nextInt(
+                subdivision.minConstituents(),
+                subdivision.maxConstituents() + 1
+        );
+
+        List<ConstituentData> constituents = new ArrayList<>();
+
+        double separation = random.nextDouble(
+                subdivision.minSeparation(),
+                subdivision.maxSeparation()
+        );
+
+        constituents.add(new ConstituentData(
+                0.0,
+                0.0,
+                envelopeRadius * subdivision.maxRadiusScale(),
+                1.0,
+                random.nextDouble(
+                        1.0, subdivision.maxAspectRatio()
+                ),
+                random.nextDouble() * Math.PI
+        ));
+
+        for (int i = 1; i < targetCount; i++) {
+            double radius = envelopeRadius * random.nextDouble(
+                    subdivision.minRadiusScale(),
+                    subdivision.maxRadiusScale()
+            );
+
+            double aspectRatio = random.nextDouble(
+                    1.0, subdivision.maxAspectRatio()
+            );
+
+            double orientation = random.nextDouble() * Math.PI;
+
+            double heightScale = random.nextDouble(
+                    subdivision.minHeightScale(),
+                    1.0
+            );
+
+            var candidate = new ConstituentData(
+                    0.0, 0.0,
+                    radius,
+                    heightScale,
+                    aspectRatio,
+                    orientation
+            );
+
+            for (int attempt = 0; attempt < 48; attempt++) {
+                var parent = constituents.get(
+                        random.nextInt(constituents.size())
+                );
+
+                double angle = random.nextDouble()
+                        * 2.0 * Math.PI;
+
+                double parentRadius =
+                        calculateConstituentRadius(parent, angle);
+
+                double candidateRadius =
+                        calculateConstituentRadius(
+                                candidate, angle + Math.PI
+                        );
+
+                double distance =
+                        (parentRadius + candidateRadius)
+                                * separation;
+
+                double u = parent.localU()
+                        + Math.cos(angle) * distance;
+
+                double v = parent.localV()
+                        + Math.sin(angle) * distance;
+
+                double envelopeDistance = Math.hypot(
+                        u / anchor.aspectRatio(),
+                        v
+                );
+
+                double supportRadius = radius * aspectRatio;
+
+                if (envelopeDistance + supportRadius
+                        > envelopeRadius
+                        * subdivision.envelopeExpansion()) {
+                    continue;
+                }
+
+                if (!hasConstituentClearance(
+                        u, v, candidate, constituents
+                )) {
+                    continue;
+                }
+
+                constituents.add(new ConstituentData(
+                        u,
+                        v,
+                        radius,
+                        heightScale,
+                        aspectRatio,
+                        orientation
+                ));
+
+                break;
+            }
+        }
+
+        return List.copyOf(constituents);
+    }
+
+    private boolean hasConstituentClearance(
+            double u,
+            double v,
+            ConstituentData candidate,
+            List<ConstituentData> constituents
+    ) {
+        for (var other : constituents) {
+            double du = u - other.localU();
+            double dv = v - other.localV();
+
+            double direction = Math.atan2(dv, du);
+
+            double otherRadius = calculateConstituentRadius(
+                    other, direction
+            );
+
+            double candidateRadius = calculateConstituentRadius(
+                    candidate, direction + Math.PI
+            );
+
+            double minimumDistance =
+                    (otherRadius + candidateRadius) * 0.70;
+
+            if (du * du + dv * dv
+                    < minimumDistance * minimumDistance) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     private List<PillarData> generateCellPillars(CellKey key) {
         var pillarParams = params.pillar();
         var regionParams = params.region();
@@ -679,7 +837,7 @@ public class KarstTerrainProfile implements TerrainProfile {
                     supportRadius
             );
 
-            result.add(anchor);
+            result.addAll(subdivideFormation(anchor, point.seed()));
 
             result.addAll(generateCompanions(anchor, point.seed()));
         }
@@ -882,6 +1040,65 @@ public class KarstTerrainProfile implements TerrainProfile {
         return true;
     }
 
+    private List<PillarData> subdivideFormation(PillarData anchor, long seed) {
+        var random = new SplittableRandom(Hashing.mix(seed ^ 0x3c6ef372fe94f82bL));
+
+        if (random.nextDouble() >= calculateSubdivisionProbability(anchor.radius())) {
+            return List.of(anchor);
+        }
+
+        var constituents = generateConstituents(anchor, random);
+
+        if (constituents.size() < params.subdivision().minConstituents()) {
+            return List.of(anchor);
+        }
+
+        List<PillarData> result = new ArrayList<>();
+
+        double anchorHeight = anchor.nominalSummitHeight() - anchor.foundationHeight();
+
+        for (var constituent : constituents) {
+            double u = constituent.localU();
+            double v = constituent.localV();
+
+            double x = anchor.x()
+                    + u * anchor.cosOrientation()
+                    - v * anchor.sinOrientation();
+
+            double z = anchor.z()
+                    + u * anchor.sinOrientation()
+                    + v * anchor.cosOrientation();
+
+            double foundationHeight = sampleGroundHeight(x, z);
+
+            double summitHeight = anchor.foundationHeight() + anchorHeight * constituent.heightScale();
+
+            double radius = constituent.radius();
+            double aspectRatio = constituent.aspectRatio();
+
+            double orientation = Math.atan2(
+                    anchor.sinOrientation(),
+                    anchor.cosOrientation()
+            ) + constituent.orientation();
+
+            result.add(new PillarData(
+                    x,
+                    z,
+                    summitHeight,
+                    radius,
+                    aspectRatio,
+                    Math.sin(orientation),
+                    Math.cos(orientation),
+                    List.of(),
+                    List.of(),
+                    foundationHeight,
+                    radius * aspectRatio
+            ));
+        }
+
+        return List.copyOf(result);
+    }
+
     private double calculateMaxRadius() {
         double maxSummitHeight = params.pillar().height() + params.pillar().heightRange();
         double minFoundationHeight = params.ground().baseHeight() - params.ground().amplitude();
@@ -919,9 +1136,18 @@ public class KarstTerrainProfile implements TerrainProfile {
         );
 
 
-        return maxAnchorExtent
-                + 2.0 * maxCompanionExtent
-                + params.companion().maxGap();
+        double maxSubdivisionExtent = maxAnchorExtent
+                * Math.max(
+                1.0,
+                params.subdivision().envelopeExpansion()
+        );
+
+        return Math.max(
+                maxSubdivisionExtent,
+                maxAnchorExtent
+                        + 2 * maxCompanionExtent
+                        + params.companion().maxGap()
+        );
     }
 
     private double calculateMassExtent(
@@ -978,6 +1204,27 @@ public class KarstTerrainProfile implements TerrainProfile {
         }
 
         return extent;
+    }
+
+    private double calculateConstituentRadius(ConstituentData constituent, double direction) {
+        double angle = direction - constituent.orientation();
+
+        return constituent.radius() / Math.hypot(
+                Math.cos(angle) / constituent.aspectRatio(),
+                Math.sin(angle)
+        );
+    }
+
+    private double calculateSubdivisionProbability(double radius) {
+        var subdivision = params.subdivision();
+
+        double eligibility = Math.clamp(
+                (radius - subdivision.minEligibleRadius()) / (subdivision.fullEligibilityRadius()
+                        - subdivision.minEligibleRadius()),
+                0.0, 1.0
+        );
+
+        return eligibility * subdivision.maxGenerationChance();
     }
 
     // benchmark
