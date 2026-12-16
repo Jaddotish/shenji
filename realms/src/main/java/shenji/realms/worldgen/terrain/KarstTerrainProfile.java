@@ -26,8 +26,8 @@ public class KarstTerrainProfile implements TerrainProfile {
     private final int cellSearchRadius;
 
     // caching
-    private final Cache<CellKey, List<PillarData>> pillarCache;
-    private final Cache<CellKey, List<PillarData>> neighborhoodCache;
+    private final Cache<CellKey, CellData> pillarCache;
+    private final Cache<CellKey, List<CellData>> neighborhoodCache;
 
     // ground elev
     private final NoiseSampler2D ground;
@@ -64,7 +64,20 @@ public class KarstTerrainProfile implements TerrainProfile {
             double sinOrientation,
             double cosOrientation,
             double foundationHeight,
-            double supportRadius
+            double supportRadius,
+            double cliffNoiseScale,
+            double radiusBound
+    ) {}
+
+    private record CellData(
+            List<PillarData> pillars,
+            double minX,
+            double maxX,
+            double minZ,
+            double maxZ,
+            double maxRadiusBound,
+            double maxAspectRatio,
+            double maxSummitHeight
     ) {}
 
     private record ConstituentData(
@@ -167,15 +180,11 @@ public class KarstTerrainProfile implements TerrainProfile {
 
     @Override
     public double sampleDensity(double x, double y, double z) {
-
         // params
         double cellSize = params.pillar().cellSize();
         double warpAmplitude = params.warp().warpAmplitude();
         double bendAmplitude = params.warp().bendAmplitude();
         double summitDetailAmplitude = params.summit().detailAmplitude();
-        double cliffAmplitude = params.cliff().variationAmplitude();
-        double cliffDetailAmplitude = params.cliff().detailAmplitude();
-        double radiusCap = params.cliff().radiusCap();
 
         // domain warping
         var warped = DomainWarp.horizontalWarp(
@@ -203,79 +212,93 @@ public class KarstTerrainProfile implements TerrainProfile {
         int cellZ = (int) Math.floor(warpedZ / cellSize);
 
         CellKey cellKey = new CellKey(cellX, cellZ);
-        List<PillarData> nearbyPillars = neighborhoodCache.get(
+        List<CellData> nearbyPillars = neighborhoodCache.get(
                 cellKey,
                 this::generateNeighborhood
         );
 
-        for (var pillar : nearbyPillars) {
+        for (var cell : nearbyPillars) {
 
-            // vertical rejection
-            double summitHeight = pillar.nominalSummitHeight() + summitDetail;
-
-            if (summitHeight - y <= finalDensity) {
+            // cell vertical rejection
+            if (cell.maxSummitHeight() + summitDetail - y <= finalDensity) {
                 continue;
             }
 
-            // horizontal rejection
-            double dx = warpedX - pillar.x();
-            double dz = warpedZ - pillar.z();
-
-            double cliffNoiseScale = Math.min(pillar.radius(), radiusCap);
-
-            double radiusBound = pillar.supportRadius()
-                    + pillar.aspectRatio() * cliffNoiseScale
-                    * (cliffAmplitude + cliffDetailAmplitude);
-
-            double bound = radiusBound + pillar.aspectRatio() * Math.max(0.0, -finalDensity);
-
-            if (bound <= 0.0 || dx * dx + dz * dz >= bound * bound) {
-                continue;
-            }
-
-            // pillars!
-            double pillarDensity = sampleRockMassDensity(
-                    pillar.x(),
-                    pillar.z(),
-                    pillar.radius(),
-                    pillar.aspectRatio(),
-                    pillar.sinOrientation(),
-                    pillar.cosOrientation(),
-                    groundHeight,
-                    summitHeight,
-                    warped
+            // cell horizontal rejection
+            double cellDx = Math.max(
+                    0.0,
+                    Math.max(cell.minX() - warpedX, warpedX - cell.maxX())
             );
+            double cellDz = Math.max(
+                    0.0,
+                    Math.max(cell.minZ() - warpedZ, warpedZ - cell.maxZ())
+            );
+            double cellBound = cell.maxRadiusBound() + cell.maxAspectRatio() * Math.max(0.0, -finalDensity);
 
-            finalDensity = Math.max(finalDensity, pillarDensity);
+            if (cellDx * cellDx + cellDz * cellDz >= cellBound * cellBound) {
+                continue;
+            }
+
+            for (var pillar : cell.pillars()) {
+                // vertical rejection
+                double summitHeight = pillar.nominalSummitHeight() + summitDetail;
+
+                if (summitHeight - y <= finalDensity) {
+                    continue;
+                }
+
+                // horizontal rejection
+                double dx = warpedX - pillar.x();
+                double dz = warpedZ - pillar.z();
+
+                double bound = pillar.radiusBound() + pillar.aspectRatio() * Math.max(0.0, -finalDensity);
+
+                if (bound <= 0.0 || dx * dx + dz * dz >= bound * bound) {
+                    continue;
+                }
+
+                // pillars!
+                double pillarDensity = sampleRockMassDensity(
+                        pillar,
+                        groundHeight,
+                        summitHeight,
+                        warped,
+                        finalDensity
+                );
+
+                finalDensity = Math.max(finalDensity, pillarDensity);
+            }
         }
 
         return finalDensity;
     }
 
     private double sampleRockMassDensity(
-            double centerX,
-            double centerZ,
-            double pillarRadius,
-            double aspectRatio,
-            double sinOrientation,
-            double cosOrientation,
+            PillarData pillar,
             double groundHeight,
             double summitHeight,
-            DomainWarp.Point3D warped
+            DomainWarp.Point3D warped,
+            double currentDensity
     ) {
         // params
         double upwardTaper = params.pillar().upwardTaper();
         double edgeLoss = params.summit().edgeLoss();
         double roundingExponent = params.summit().roundingExponent();
-        double radiusCap = params.cliff().radiusCap();
 
-        double cliffHorizontalScale = params.cliff().variationHorizontalScale();
-        double cliffVerticalScale = params.cliff().variationVerticalScale();
-        double cliffAmplitude = params.cliff().variationAmplitude();
+        double cliffVariationHorizontalScale = params.cliff().variationHorizontalScale();
+        double cliffVariationVerticalScale = params.cliff().variationVerticalScale();
+        double cliffVariationAmplitude = params.cliff().variationAmplitude();
 
         double cliffDetailHorizontalScale = params.cliff().detailHorizontalScale();
         double cliffDetailVerticalScale = params.cliff().detailVerticalScale();
         double cliffDetailAmplitude = params.cliff().detailAmplitude();
+
+        double centerX = pillar.x();
+        double centerZ = pillar.z();
+        double pillarRadius = pillar.radius();
+        double aspectRatio = pillar.aspectRatio();
+        double sinOrientation = pillar.sinOrientation();
+        double cosOrientation = pillar.cosOrientation();
 
         // translate into local
         double dx = warped.x() - centerX;
@@ -286,6 +309,31 @@ public class KarstTerrainProfile implements TerrainProfile {
 
         double distance = Math.hypot(u / aspectRatio, v);
 
+        // upwards taper
+        double pillarLength = Math.max(1.0, summitHeight - groundHeight);
+        double relativeHeight = (warped.y() - groundHeight) / pillarLength;
+        double taperFactor = Math.clamp(relativeHeight, 0.0, 1.0);
+
+        double taperedRadius = pillarRadius * (1.0 - upwardTaper * taperFactor);
+
+        // elliptical rejection
+        double maxEffectiveRadius = taperedRadius + pillar.cliffNoiseScale() * (cliffVariationAmplitude + cliffDetailAmplitude);
+        double maxHorizontalDensity = maxEffectiveRadius - distance;
+
+        if (maxHorizontalDensity <= currentDensity) {
+            return currentDensity;
+        }
+
+        // summit geo
+        double normalizedDistance = Math.min(1.0, distance / pillarRadius);
+        double roundedSummit = summitHeight - edgeLoss * Math.pow(normalizedDistance, roundingExponent);
+        double verticalDensity = roundedSummit - warped.y();
+
+        // summit rejection
+        if (verticalDensity <= currentDensity) {
+            return currentDensity;
+        }
+
         // surface proj
         double projectedScale = distance != 0.0 ? pillarRadius / distance : 0.0;
 
@@ -293,10 +341,10 @@ public class KarstTerrainProfile implements TerrainProfile {
         double projectedZ = centerZ + dz * projectedScale;
 
         // cliff surface noise
-        double radiusVariation = cliffAmplitude * cliffVariation.sample(
-                projectedX * cliffHorizontalScale,
-                warped.y() * cliffVerticalScale,
-                projectedZ * cliffHorizontalScale
+        double radiusVariation = cliffVariationAmplitude * cliffVariation.sample(
+                projectedX * cliffVariationHorizontalScale,
+                warped.y() * cliffVariationVerticalScale,
+                projectedZ * cliffVariationHorizontalScale
         );
 
         double radiusDetail = cliffDetailAmplitude * cliffDetail.sample(
@@ -307,22 +355,10 @@ public class KarstTerrainProfile implements TerrainProfile {
 
         double radiusCliffVariation = radiusVariation + radiusDetail;
 
-        // upwards taper
-        double pillarLength = Math.max(1.0, summitHeight - groundHeight);
-        double relativeHeight = (warped.y() - groundHeight) / pillarLength;
-        double taperFactor = Math.clamp(relativeHeight, 0.0, 1.0);
-
-        double taperedRadius = pillarRadius * (1.0 - upwardTaper * taperFactor);
-
         // horizontal density
-        double cliffNoiseScale = Math.min(pillarRadius, radiusCap);
+        double cliffNoiseScale = pillar.cliffNoiseScale();
         double effectiveRadius = taperedRadius + radiusCliffVariation * cliffNoiseScale;
         double horizontalDensity = effectiveRadius - distance;
-
-        // summit geo
-        double normalizedDistance = Math.min(1.0, distance / pillarRadius);
-        double roundedSummit = summitHeight - edgeLoss * Math.pow(normalizedDistance, roundingExponent);
-        double verticalDensity = roundedSummit - warped.y();
 
         return Math.min(horizontalDensity, verticalDensity);
     }
@@ -391,7 +427,7 @@ public class KarstTerrainProfile implements TerrainProfile {
 
     // ----- formation gen ----- //
 
-    private List<PillarData> generateCellPillars(CellKey key) {
+    private CellData generateCellPillars(CellKey key) {
         // params
         int pointsPerCell = params.region().pointsPerCell();
         double pillarHeight = params.pillar().height();
@@ -433,35 +469,92 @@ public class KarstTerrainProfile implements TerrainProfile {
             double nominalPillarHeight = Math.max(0.0, nominalSummitHeight - foundationHeight);
 
             // width/radius
-            double slenderness = pillarMinSlenderness
-                    + slendernessSample * (pillarMaxSlenderness - pillarMinSlenderness); // lerp
+            double slenderness = pillarMinSlenderness + slendernessSample * (pillarMaxSlenderness - pillarMinSlenderness); // lerp
 
             double nominalRadius = Math.max(pillarMinRadius, nominalPillarHeight / (2.0 * slenderness));
 
-            double aspectRatio = pillarMinAspectRatio
-                    + aspectScale * (pillarMaxAspectRatio - pillarMinAspectRatio); // lerp
-
+            double aspectRatio = pillarMinAspectRatio + aspectScale * (pillarMaxAspectRatio - pillarMinAspectRatio); // lerp
             double orientation = orientationScale * Math.PI;
 
-            double supportRadius = nominalRadius * aspectRatio;
-
-            var anchor = new PillarData(
+            var anchor = createPillar(
                     point.x(),
                     point.z(),
                     nominalSummitHeight,
                     nominalRadius,
                     aspectRatio,
-                    Math.sin(orientation),
-                    Math.cos(orientation),
-                    foundationHeight,
-                    supportRadius
+                    orientation,
+                    foundationHeight
             ); // cache calcs
 
             result.addAll(subdivideFormation(anchor, point.seed()));
             result.addAll(generateCompanions(anchor, point.seed()));
         }
 
-        return List.copyOf(result);
+        // cell metadata
+        double minX = Double.POSITIVE_INFINITY;
+        double maxX = Double.NEGATIVE_INFINITY;
+        double minZ = Double.POSITIVE_INFINITY;
+        double maxZ = Double.NEGATIVE_INFINITY;
+        double maxRadiusBound = 0.0;
+        double maxAspectRatio = 0.0;
+        double maxSummitHeight = Double.NEGATIVE_INFINITY;
+
+        for (var pillar : result) {
+            double pillarX = pillar.x();
+            double pillarZ = pillar.z();
+
+            if (pillarX < minX) minX = pillarX;
+            if (pillarX > maxX) maxX = pillarX;
+            if (pillarZ < minZ) minZ = pillarZ;
+            if (pillarZ > maxZ) maxZ = pillarZ;
+
+            if (pillar.radiusBound() > maxRadiusBound) maxRadiusBound = pillar.radiusBound();
+            if (pillar.aspectRatio() > maxAspectRatio) maxAspectRatio = pillar.aspectRatio();
+            if (pillar.nominalSummitHeight() > maxSummitHeight) maxSummitHeight = pillar.nominalSummitHeight();
+        }
+
+        return new CellData(
+                List.copyOf(result),
+                minX,
+                maxX,
+                minZ,
+                maxZ,
+                maxRadiusBound,
+                maxAspectRatio,
+                maxSummitHeight
+        );
+    }
+
+    private PillarData createPillar(
+            double x, double z,
+            double nominalSummitHeight,
+            double radius,
+            double aspectRatio,
+            double orientationAngle,
+            double foundationHeight
+    ) {
+        double radiusCap = params.cliff().radiusCap();
+        double variationAmplitude = params.cliff().variationAmplitude();
+        double detailAmplitude = params.cliff().detailAmplitude();
+
+        double sinOrientation = Math.sin(orientationAngle);
+        double cosOrientation = Math.cos(orientationAngle);
+        double supportRadius = radius * aspectRatio;
+        double cliffNoiseScale = Math.min(radius, radiusCap);
+        double radiusBound = supportRadius + aspectRatio * cliffNoiseScale * (variationAmplitude + detailAmplitude);
+
+        return new PillarData(
+            x, z,
+            nominalSummitHeight,
+            radius,
+            aspectRatio,
+            sinOrientation,
+            cosOrientation,
+            foundationHeight,
+            supportRadius,
+            cliffNoiseScale,
+            radiusBound
+        );
     }
 
     // ----- companion gen ----- //
@@ -532,16 +625,13 @@ public class KarstTerrainProfile implements TerrainProfile {
                 // add the thing to the list
                 double foundationHeight = sampleGroundHeight(x, z);
 
-                result.add(new PillarData(
-                        x,
-                        z,
+                result.add(createPillar(
+                        x, z,
                         foundationHeight + height,
                         radius,
                         aspectRatio,
-                        Math.sin(orientation),
-                        Math.cos(orientation),
-                        foundationHeight,
-                        supportRadius
+                        orientation,
+                        foundationHeight
                 ));
 
                 break;
@@ -628,15 +718,13 @@ public class KarstTerrainProfile implements TerrainProfile {
             double aspectRatio = constituent.aspectRatio();
             double orientation = constituent.orientation() + Math.atan2(anchor.sinOrientation(), anchor.cosOrientation());
 
-            result.add(new PillarData(
+            result.add(createPillar(
                     x, z,
                     summitHeight,
                     radius,
                     aspectRatio,
-                    Math.sin(orientation),
-                    Math.cos(orientation),
-                    foundationHeight,
-                    radius * aspectRatio
+                    orientation,
+                    foundationHeight
             ));
         }
 
@@ -772,17 +860,18 @@ public class KarstTerrainProfile implements TerrainProfile {
 
     // ----- lookup/bounds etc ----- //
 
-    private List<PillarData> generateNeighborhood(CellKey key) {
-        List<PillarData> list = new ArrayList<>();
+    private List<CellData> generateNeighborhood(CellKey key) {
+        List<CellData> list = new ArrayList<>();
 
         for (int i = key.x() - cellSearchRadius; i <= key.x() + cellSearchRadius; i++) {
             for (int j = key.z() - cellSearchRadius; j <= key.z() + cellSearchRadius; j++) {
 
-                List<PillarData> cellPillars = pillarCache.get(
+                CellData celldata = pillarCache.get(
                         new CellKey(i, j),
                         this::generateCellPillars
                 );
-                list.addAll(cellPillars);
+
+                if (!celldata.pillars().isEmpty()) list.add(celldata);
             }
         }
 
@@ -825,40 +914,71 @@ public class KarstTerrainProfile implements TerrainProfile {
     // ----- BENCHMARK/PERF ----- //
 
     public void benchmark() {
-        final int warmupRounds = 3;
-        final int measurementRounds = 5;
+        final int warmupRounds = 15;
+        final int measurementRounds = 10;
         final int chunksPerAxis = 8;
         final int chunkCount = chunksPerAxis * chunksPerAxis;
         final int samplesPerChunk = 5 * 5 * 97;
+
         double checksum = 0.0;
 
         System.out.println("===== KARST BENCHMARK =====");
         System.out.println("Warming up JVM...");
+
+        // warmup
         for (int i = 0; i < warmupRounds; i++) {
-            checksum += benchmarkDensityGrid(chunksPerAxis);
+            long start = System.nanoTime();
+            benchmarkDensityGrid(chunksPerAxis);
+            long end = System.nanoTime();
+
+            double elapsedMs = (end - start) / 1_000_000.0;
+
+            System.out.printf(
+                    "Warmup %d: %.2f ms (%.2f ms/chunk)%n",
+                    i + 1, elapsedMs, elapsedMs / chunkCount
+            );
         }
+
+        System.out.println("Measuring performance...");
 
         double totalMs = 0.0;
         double bestMs = Double.POSITIVE_INFINITY;
+        double worstMs = 0.0;
+
         for (int i = 0; i < measurementRounds; i++) {
             long start = System.nanoTime();
             checksum += benchmarkDensityGrid(chunksPerAxis);
             long end = System.nanoTime();
+
             double elapsedMs = (end - start) / 1_000_000.0;
+
             totalMs += elapsedMs;
             bestMs = Math.min(bestMs, elapsedMs);
-            System.out.printf("Round %d: %.2f ms (%.2f ms/chunk)%n",
-                    i + 1, elapsedMs, elapsedMs / chunkCount);
+            worstMs = Math.max(worstMs, elapsedMs);
+
+            System.out.printf(
+                    "Round %d: %.2f ms (%.2f ms/chunk)%n",
+                    i + 1, elapsedMs, elapsedMs / chunkCount
+            );
         }
 
         double averageMs = totalMs / measurementRounds;
+
         System.out.println("===== RESULTS =====");
+
         System.out.printf("Average: %.2f ms%n", averageMs);
         System.out.printf("Best: %.2f ms%n", bestMs);
-        System.out.printf("Average per chunk: %.2f ms%n", averageMs / chunkCount);
+        System.out.printf("Worst: %.2f ms%n", worstMs);
+        System.out.printf("Average per chunk: %.2f ms%n",
+                averageMs / chunkCount);
+
         System.out.printf("Density samples/sec: %.0f%n",
                 chunkCount * samplesPerChunk * 1000.0 / averageMs);
+
         System.out.printf("Checksum: %.6f%n", checksum);
+        System.out.printf("Checksum per round: %.6f%n",
+                checksum / measurementRounds);
+
         System.out.println("===================");
     }
 
