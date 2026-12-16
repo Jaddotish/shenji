@@ -9,7 +9,8 @@ public record KarstParameters(
         RegionParameters region,
         DistributionParameters distribution,
         CompanionParameters companion,
-        SubdivisionParameters subdivision
+        SubdivisionParameters subdivision,
+        ClusterParameters cluster
 ) {
     public record PillarParameters(
             double minimumRadius,
@@ -102,6 +103,22 @@ public record KarstParameters(
             double envelopeExpansion
     ) {}
 
+    public record ClusterParameters(
+            double generationChance,
+            int minCandidates,
+            int maxCandidates,
+            double minRadius,
+            double maxRadius,
+            double minHeight,
+            double maxHeight,
+            double minSlendernessLimit,
+            double maxSlendernessLimit,
+            double maxAspectRatio,
+            double spreadRadius,
+            double interiorThreshold,
+            double interiorTransitionWidth
+    ) {}
+
     public static KarstParameters defaults() {
         return new KarstParameters(
                 new PillarParameters(
@@ -188,6 +205,22 @@ public record KarstParameters(
                         1.05,
                         1.6,
                         1.20
+                ),
+
+                new ClusterParameters(
+                        0.40,
+                        3,
+                        6,
+                        5.0,
+                        9.0,
+                        45.0,
+                        150.0,
+                        7.0,
+                        14.0,
+                        2.0,
+                        30.0,
+                        2.0,
+                        2.0
                 )
         );
     }

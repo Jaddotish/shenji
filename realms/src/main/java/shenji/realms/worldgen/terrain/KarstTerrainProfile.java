@@ -388,14 +388,14 @@ public class KarstTerrainProfile implements TerrainProfile {
 
     // ----- formation distro ----- //
 
-    private double sampleRetentionProbability(double x, double z) {
+    private double sampleDistributionField(double x, double z) {
         // params
         double primaryWarpAmplitude = params.distribution().primaryWarpAmplitude();
         double secondaryWarpAmplitude = params.distribution().secondaryWarpAmplitude();
         double ridgeWidth = params.distribution().ridgeWidth();
         double cellSize = params.distribution().cellSize();
 
-        // warp domain first
+        // warp
         var warped = DomainWarp.warp(
                 new DomainWarp.Point2D(x, z),
 
@@ -412,9 +412,16 @@ public class KarstTerrainProfile implements TerrainProfile {
                         * distributionSecondaryWarpZ.sample(sx, sz)
         );
 
-        // convert diff into retention prob
-        double difference = distributionCells.sample(warped.x(), warped.z()) + 1.0;
+        return distributionCells.sample(warped.x(), warped.z()) + 1.0;
+    }
 
+    private double sampleRetentionProbability(double x, double z) {
+        // params
+        double ridgeWidth = params.distribution().ridgeWidth();
+        double cellSize = params.distribution().cellSize();
+
+        // convert diff into retention prob
+        double difference = sampleDistributionField(x, z);
         double normalizedRidgeWidth = ridgeWidth / cellSize;
 
         double prob = 1.0 - Math.clamp(
@@ -423,6 +430,26 @@ public class KarstTerrainProfile implements TerrainProfile {
         );
 
         return prob * prob;
+    }
+
+    private double sampleClusterRetentionProbability(double x, double z) {
+        // params
+        double ridgeWidth = params.distribution().ridgeWidth();
+        double cellSize = params.distribution().cellSize();
+        double interiorThreshold = params.cluster().interiorThreshold();
+        double interiorTransitionWidth = params.cluster().interiorTransitionWidth();
+        double genChance = params.cluster().generationChance();
+
+        // convert diff into retention prob
+        double difference = sampleDistributionField(x, z);
+        double normalizedRidgeWidth = ridgeWidth / cellSize;
+        double normalizedDifference = difference / normalizedRidgeWidth;
+        double interiorFactor = Math.clamp(
+                (normalizedDifference - interiorThreshold) / interiorTransitionWidth,
+                0.0, 1.0
+        );
+
+        return interiorFactor * interiorFactor * genChance;
     }
 
     // ----- formation gen ----- //
@@ -437,6 +464,7 @@ public class KarstTerrainProfile implements TerrainProfile {
         double pillarMinRadius = params.pillar().minimumRadius();
         double pillarMinAspectRatio = params.pillar().minAspectRatio();
         double pillarMaxAspectRatio = params.pillar().maxAspectRatio();
+        double clusterProbability = params.cluster().generationChance();
 
         // candidate positions
         List<PillarData> result = new ArrayList<>();
@@ -449,6 +477,14 @@ public class KarstTerrainProfile implements TerrainProfile {
             long retentionHash = Hashing.mix(point.seed() ^ 0x8cb92ba72f3d8dd7L);
 
             if (Hashing.hashToUnitDouble(retentionHash) >= probability) {
+
+                // try cluster
+                long clusterHash = Hashing.mix(point.seed() ^ 0x8eebad9d0db2622eL);
+
+                if (Hashing.hashToUnitDouble(clusterHash) < sampleClusterRetentionProbability(point.x(), point.z())) {
+                    result.addAll(generateSpireCluster(point.x(), point.z(), point.seed()));
+                }
+
                 continue;
             }
 
@@ -614,7 +650,7 @@ public class KarstTerrainProfile implements TerrainProfile {
                 double z = anchor.z() + Math.sin(direction) * offset;
 
                 // hurdles
-                if (!hasCompanionClearance(x, z, supportRadius, result)) {
+                if (!hasPillarClearance(x, z, supportRadius, result)) {
                     continue;
                 }
 
@@ -641,7 +677,7 @@ public class KarstTerrainProfile implements TerrainProfile {
         return List.copyOf(result);
     }
 
-    private boolean hasCompanionClearance(double x, double z, double supportRadius, List<PillarData> companions) {
+    private boolean hasPillarClearance(double x, double z, double supportRadius, List<PillarData> companions) {
         for (var other : companions) {
             double minimumDistance = supportRadius + other.supportRadius();
 
@@ -678,6 +714,71 @@ public class KarstTerrainProfile implements TerrainProfile {
 
         return expandedRadius * Math.hypot(aspectRatio * localCos, localSin);
     }
+
+    // ----- cluster gen ----- //
+    private List<PillarData> generateSpireCluster(double centerX, double centerZ, long seed) {
+        // params
+        int minCandidates = params.cluster().minCandidates();
+        int maxCandidates = params.cluster().maxCandidates();
+        double minRadius = params.cluster().minRadius();
+        double maxRadius = params.cluster().maxRadius();
+        double minHeight = params.cluster().minHeight();
+        double maxHeight = params.cluster().maxHeight();
+        double minSlendernessLimit = params.cluster().minSlendernessLimit();
+        double maxSlendernessLimit = params.cluster().maxSlendernessLimit();
+        double maxAspectRatio = params.cluster().maxAspectRatio();
+        double spreadRadius = params.cluster().spreadRadius();
+
+        var random = new SplittableRandom(Hashing.mix(seed ^ 0x91e10da5c79e7b1dL));
+
+        // cluster gen
+        List<PillarData> result = new ArrayList<>();
+        int candidateCount = random.nextInt(minCandidates, maxCandidates + 1);
+
+        for (int i = 0; i < candidateCount; i++) {
+            double radius = minRadius + random.nextDouble() * (maxRadius - minRadius); // lerp
+            double height = minHeight + random.nextDouble() * (maxHeight - minHeight); // lerp
+
+            double u = random.nextDouble();
+            double slendernessLimit = minSlendernessLimit
+                    + u * u * (maxSlendernessLimit - minSlendernessLimit);
+            radius = Math.max(radius, height / (2.0 * slendernessLimit));
+
+            double aspectRatio = 1.0 + random.nextDouble() * (maxAspectRatio - 1.0);
+            double orientation = random.nextDouble() * Math.PI;
+            double supportRadius = radius * aspectRatio;
+
+            for (int attempt = 0; attempt < 12; attempt++) {
+                double angle = random.nextDouble() * 2.0 * Math.PI;
+                double offset = random.nextDouble() * spreadRadius;
+
+                double x = centerX + Math.cos(angle) * offset;
+                double z = centerZ + Math.sin(angle) * offset;
+
+                // hurdles
+                if (!hasPillarClearance(x, z, supportRadius, result)) {
+                    continue;
+                }
+
+                double foundationHeight = sampleGroundHeight(x, z);
+
+                result.add(createPillar(
+                        x, z,
+                        foundationHeight + height,
+                        radius,
+                        aspectRatio,
+                        orientation,
+                        foundationHeight
+                ));
+
+                break;
+            }
+        }
+
+        return List.copyOf(result);
+    }
+
+
 
     // ----- formation subdivision ----- //
 
@@ -893,6 +994,13 @@ public class KarstTerrainProfile implements TerrainProfile {
         double maxCompanionRadius = params.companion().maxRadius();
         double maxCompanionHeight = params.companion().maxHeight();
         double minCompanionSlendernessLimit = params.companion().minSlendernessLimit();
+        double maxGap = params.companion().maxGap();
+        double maxClusterRadius = params.cluster().maxRadius();
+        double maxClusterHeight = params.cluster().maxHeight();
+        double minClusterSlendernessLimit = params.cluster().minSlendernessLimit();
+        double maxClusterAspectRatio = params.cluster().maxAspectRatio();
+        double clusterSpreadRadius = params.cluster().spreadRadius();
+        double envelopeExpansion = params.subdivision().envelopeExpansion();
 
         // bounds
         double maxSummitHeight = pillarHeight + pillarHeightRange;
@@ -903,11 +1011,18 @@ public class KarstTerrainProfile implements TerrainProfile {
         double maxSupportRadius = maxPillarRadius * maxPillarAspectRatio;
         double maxAnchorExtent = maxSupportRadius + maxPillarAspectRatio * maxCliffRadius * (cliffVariationAmplitude + cliffDetailAmplitude);
         double maxCompanionExtent = Math.max(maxCompanionRadius, maxCompanionHeight / (2.0 * minCompanionSlendernessLimit));
-        double maxSubdivisionExtent = maxAnchorExtent * Math.max(1.0, params.subdivision().envelopeExpansion());
+        double maxSubdivisionExtent = maxAnchorExtent * Math.max(1.0, envelopeExpansion);
+        double maxSpireRadius = Math.max(maxClusterRadius, maxClusterHeight / (2.0 * minClusterSlendernessLimit));
+        double maxSpireCliffRadius = Math.min(maxSpireRadius, cliffRadiusCap);
+        double maxSpireExtent = maxClusterAspectRatio * (maxSpireRadius + maxSpireCliffRadius* (cliffVariationAmplitude + cliffDetailAmplitude));
+        double maxClusterExtent = clusterSpreadRadius + maxSpireExtent;
 
         return Math.max(
-                maxSubdivisionExtent,
-                maxAnchorExtent + (2 * maxCompanionExtent) + params.companion().maxGap()
+                maxClusterExtent,
+                Math.max(
+                        maxSubdivisionExtent,
+                        maxAnchorExtent + (2 * maxCompanionExtent) + maxGap
+                )
         );
     }
 
