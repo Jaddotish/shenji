@@ -37,6 +37,11 @@ import java.util.concurrent.ConcurrentHashMap;
 
 public class RealmsChunkGenerator extends ChunkGenerator {
 
+    private static final int MIN_Y = -512;
+    private static final int MAX_Y = 512;
+    private static final int GEN_DEPTH = MAX_Y - MIN_Y;
+    private static final int SEA_LEVEL = 0;
+
     public static final MapCodec<RealmsChunkGenerator> CODEC = RecordCodecBuilder.mapCodec(
             i -> i.group(BiomeSource.CODEC
                     .fieldOf("biome_source")
@@ -63,7 +68,7 @@ public class RealmsChunkGenerator extends ChunkGenerator {
 
     @Override
     public int getGenDepth() {
-        return 319 - (-64) + 1;
+        return GEN_DEPTH;
     }
 
     @Override
@@ -96,12 +101,12 @@ public class RealmsChunkGenerator extends ChunkGenerator {
 
     @Override
     public int getSeaLevel() {
-        return 0;
+        return SEA_LEVEL;
     }
 
     @Override
     public int getMinY() {
-        return -64;
+        return MIN_Y;
     }
 
     @Override
@@ -182,7 +187,9 @@ public class RealmsChunkGenerator extends ChunkGenerator {
                 key -> {
                     SeedContext seedContext = new SeedContext(key);
                     NoiseFactory noiseFactory = new NoiseFactory(seedContext);
-                    return new KarstTerrainProfile(noiseFactory, KarstParameters.defaults());
+                    KarstTerrainProfile profile = new KarstTerrainProfile(noiseFactory, KarstParameters.defaults());
+                    profile.benchmark();
+                    return profile;
                 }
             );
     }

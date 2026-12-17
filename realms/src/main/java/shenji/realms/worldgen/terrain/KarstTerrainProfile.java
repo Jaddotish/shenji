@@ -1033,7 +1033,7 @@ public class KarstTerrainProfile implements TerrainProfile {
         final int measurementRounds = 10;
         final int chunksPerAxis = 8;
         final int chunkCount = chunksPerAxis * chunksPerAxis;
-        final int samplesPerChunk = 5 * 5 * 97;
+        final int samplesPerChunk = 5 * 5 * 257;
 
         double checksum = 0.0;
 
@@ -1105,7 +1105,7 @@ public class KarstTerrainProfile implements TerrainProfile {
                 int originZ = chunkZ * 16;
                 for (int x = 0; x <= 16; x += 4) {
                     for (int z = 0; z <= 16; z += 4) {
-                        for (int y = -64; y <= 320; y += 4) {
+                        for (int y = -512; y <= 512; y += 4) {
                             checksum += sampleDensity(originX + x, y, originZ + z);
                         }
                     }

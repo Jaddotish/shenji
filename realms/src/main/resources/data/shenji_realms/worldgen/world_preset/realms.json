@@ -1,7 +1,7 @@
 {
   "dimensions": {
     "minecraft:overworld": {
-      "type": "minecraft:overworld",
+      "type": "shenji_realms:mortal_realm",
       "generator": {
         "type": "shenji_realms:terrain",
         "biome_source": {
