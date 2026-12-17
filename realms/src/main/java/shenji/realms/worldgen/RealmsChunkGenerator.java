@@ -200,14 +200,10 @@ public class RealmsChunkGenerator extends ChunkGenerator {
     }
 
     @Override
-    public void addDebugScreenInfo(List<String> result, RandomState randomState, BlockPos feetPos, SamplerContext samplerContext) {
-
-    }
+    public void addDebugScreenInfo(List<String> result, RandomState randomState, BlockPos feetPos, SamplerContext samplerContext) {}
 
     @Override
-    public void applyBiomeDecoration(final WorldGenLevel level, final ChunkAccess chunk, final StructureManager structureManager) {
-
-    }
+    public void applyBiomeDecoration(final WorldGenLevel level, final ChunkAccess chunk, final StructureManager structureManager) {}
 
     @Override
     public void createStructures(
@@ -217,9 +213,7 @@ public class RealmsChunkGenerator extends ChunkGenerator {
             final ChunkAccess centerChunk,
             final StructureTemplateManager structureTemplateManager,
             final ResourceKey<Level> level
-    ) {
-
-    }
+    ) {}
 
 
 

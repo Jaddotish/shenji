@@ -6,15 +6,16 @@ import shenji.realms.worldgen.terrain.VolumeClassification;
 
 public class ChunkDensityGrid {
 
-    private static final int SAMPLE_INTERVAL = 4; // world height must be divisible by SAMPLE_INTERVAL
-    private static final int HORIZONTAL_SAMPLES = 16 / SAMPLE_INTERVAL + 1;
+    private static final int HORIZONTAL_INTERVAL = 4;
+    private static final int VERTICAL_INTERVAL = 4; // world height must be divisible by VERTICAL_INTERVAL
+    private static final int HORIZONTAL_SAMPLES = 16 / HORIZONTAL_INTERVAL + 1;
 
     private final double[] samples;
     private final int originX;
     private final int originZ;
     private final int minY;
 
-    private static final int SECTION_HEIGHT = 16;
+    private static final int SECTION_HEIGHT = 16; // SECTION_HEIGHT must be divisible by VERTICAL_INTERVAL
     private final VolumeClassification[] sectionClassifications;
 
     public ChunkDensityGrid(TerrainProfile terrainProfile, int originX, int originZ, int minY, int height) {
@@ -23,7 +24,7 @@ public class ChunkDensityGrid {
         this.minY = minY;
         this.sectionClassifications = new VolumeClassification[height / SECTION_HEIGHT];
 
-        int samplesY = (height / SAMPLE_INTERVAL) + 1;
+        int samplesY = (height / VERTICAL_INTERVAL) + 1;
         samples = new double[HORIZONTAL_SAMPLES * HORIZONTAL_SAMPLES * samplesY];
 
         for (int i = 0; i < sectionClassifications.length; i++) {
@@ -38,8 +39,8 @@ public class ChunkDensityGrid {
 
         for (int i = 0; i < sectionClassifications.length; i++) {
             if (sectionClassifications[i] == VolumeClassification.UNKNOWN) {
-                int firstLayer = i * (SECTION_HEIGHT / SAMPLE_INTERVAL);
-                int lastLayer = firstLayer + (SECTION_HEIGHT / SAMPLE_INTERVAL);
+                int firstLayer = i * (SECTION_HEIGHT / VERTICAL_INTERVAL);
+                int lastLayer = firstLayer + (SECTION_HEIGHT / VERTICAL_INTERVAL);
 
                 for (int j = firstLayer; j <= lastLayer; j++) {
                     requiredLayers[j] = true;
@@ -54,9 +55,9 @@ public class ChunkDensityGrid {
 
             for (int iz = 0; iz < HORIZONTAL_SAMPLES; iz++) {
                 for (int ix = 0; ix < HORIZONTAL_SAMPLES; ix++) {
-                    int worldX = originX + ix * SAMPLE_INTERVAL;
-                    int worldZ = originZ + iz * SAMPLE_INTERVAL;
-                    int worldY = minY + iy * SAMPLE_INTERVAL;
+                    int worldX = originX + ix * HORIZONTAL_INTERVAL;
+                    int worldZ = originZ + iz * HORIZONTAL_INTERVAL;
+                    int worldY = minY + iy * VERTICAL_INTERVAL;
 
                     double density = terrainProfile.sampleDensity(worldX, worldY, worldZ);
                     int idx = index(ix, iy, iz);
@@ -67,7 +68,7 @@ public class ChunkDensityGrid {
     }
 
     private static int index(int ix, int iy, int iz) {
-        // flattened array, x: 0-4, z: 0-4, y: 0-96 (inclusive, assuming height 384)
+        // flattened array, x: 0-4, z: 0-4, y: 0-128 (inclusive, assuming height 1024)
         return ((ix) + (HORIZONTAL_SAMPLES * iz) + (HORIZONTAL_SAMPLES * HORIZONTAL_SAMPLES * iy));
     }
 
@@ -76,13 +77,13 @@ public class ChunkDensityGrid {
         int localZ = worldZ - originZ;
         int localY = worldY - minY;
 
-        int ix = localX / SAMPLE_INTERVAL;
-        int iz = localZ / SAMPLE_INTERVAL;
-        int iy = localY / SAMPLE_INTERVAL;
+        int ix = localX / HORIZONTAL_INTERVAL;
+        int iz = localZ / HORIZONTAL_INTERVAL;
+        int iy = localY / VERTICAL_INTERVAL;
 
-        double tx = (localX % SAMPLE_INTERVAL) * 1.0 / SAMPLE_INTERVAL;
-        double tz = (localZ % SAMPLE_INTERVAL) * 1.0 / SAMPLE_INTERVAL;
-        double ty = (localY % SAMPLE_INTERVAL) * 1.0 / SAMPLE_INTERVAL;
+        double tx = (localX % HORIZONTAL_INTERVAL) * 1.0 / HORIZONTAL_INTERVAL;
+        double tz = (localZ % HORIZONTAL_INTERVAL) * 1.0 / HORIZONTAL_INTERVAL;
+        double ty = (localY % VERTICAL_INTERVAL) * 1.0 / VERTICAL_INTERVAL;
 
         double v000 = samples[index(ix, iy, iz)];
         double v001 = samples[index(ix, iy, iz + 1)];
