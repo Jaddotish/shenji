@@ -24,9 +24,7 @@ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemp
 import org.jspecify.annotations.Nullable;
 import shenji.realms.worldgen.noise.NoiseFactory;
 import shenji.realms.worldgen.noise.SeedContext;
-import shenji.realms.worldgen.terrain.KarstParameters;
-import shenji.realms.worldgen.terrain.KarstTerrainProfile;
-import shenji.realms.worldgen.terrain.TerrainProfile;
+import shenji.realms.worldgen.terrain.*;
 import shenji.realms.worldgen.terrain.interpolation.ChunkDensityCache;
 import shenji.realms.worldgen.terrain.interpolation.ChunkDensityGrid;
 
@@ -80,17 +78,34 @@ public class RealmsChunkGenerator extends ChunkGenerator {
         int worldZ = pos.getMinBlockZ();
 
         int minY = chunk.getMinY();
-        int maxY = chunk.getMaxY();
+        int maxY = minY + chunk.getHeight();
 
         ChunkDensityGrid densityGrid = densityCache.getDensityGrid(terrainProfile, randomState, pos.x(), pos.z(), minY, chunk.getHeight());
 
-        for (int x = worldX; x < worldX + 16; x++) {
-            for (int z = worldZ; z < worldZ + 16; z++) {
-                for (int y = minY; y <= maxY; y++) {
-                    double density = densityGrid.sampleDensity(x, y, z);
+        for (int sectionMinY = minY; sectionMinY < maxY; sectionMinY += 16) {
+            int sectionMaxY = sectionMinY + 16;
+            VolumeClassification classification = densityGrid.getSectionClassification(sectionMinY);
 
-                    if (density > 0) {
-                        chunk.setBlockState(new BlockPos(x, y, z), Blocks.STONE.defaultBlockState());
+            // classify
+            if (classification == VolumeClassification.EMPTY) {
+                continue;
+            }
+
+            for (int x = worldX; x < worldX + 16; x++) {
+                for (int z = worldZ; z < worldZ + 16; z++) {
+                    for (int y = sectionMinY; y < sectionMaxY; y++) {
+
+                        if (classification == VolumeClassification.SOLID) {
+                            chunk.setBlockState(new BlockPos(x, y, z), Blocks.STONE.defaultBlockState());
+                        }
+
+                        else {
+                            double density = densityGrid.sampleDensity(x, y, z);
+                            if (density > 0) {
+                                chunk.setBlockState(new BlockPos(x, y, z), Blocks.STONE.defaultBlockState());
+                            }
+                        }
+
                     }
                 }
             }
@@ -114,17 +129,33 @@ public class RealmsChunkGenerator extends ChunkGenerator {
         TerrainProfile terrainProfile = getTerrainProfile(randomState);
 
         int minY = heightAccessor.getMinY();
-        int maxY = heightAccessor.getMaxY();
+        int maxY = minY + heightAccessor.getHeight();
 
         int chunkX = Math.floorDiv(x, 16);
         int chunkZ = Math.floorDiv(z, 16);
 
         ChunkDensityGrid densityGrid = densityCache.getDensityGrid(terrainProfile, randomState, chunkX, chunkZ, minY, heightAccessor.getHeight());
 
-        for (int y = maxY; y >= minY; y--) {
-            double density = densityGrid.sampleDensity(x, y, z);
-            if (density > 0) {
-                return y + 1;
+        for (int sectionMaxY = maxY; sectionMaxY > minY; sectionMaxY -= 16) {
+            int sectionMinY = sectionMaxY - 16;
+
+            VolumeClassification classification = densityGrid.getSectionClassification(sectionMinY);
+
+            if (classification == VolumeClassification.EMPTY) {
+                continue;
+            }
+
+            else if (classification == VolumeClassification.SOLID) {
+                return sectionMaxY;
+            }
+
+            else {
+                for (int y = sectionMaxY - 1; y >= sectionMinY; y--) {
+                    double density = densityGrid.sampleDensity(x, y, z);
+                    if (density > 0) {
+                        return y + 1;
+                    }
+                }
             }
         }
 
@@ -145,12 +176,23 @@ public class RealmsChunkGenerator extends ChunkGenerator {
         ChunkDensityGrid densityGrid = densityCache.getDensityGrid(terrainProfile, randomState, chunkX, chunkZ, minY, heightAccessor.getHeight());
 
         for (int i = 0; i < height; i++) {
-            double density = densityGrid.sampleDensity(x, minY + i, z);
-
-            if (density > 0) {
-                column[i] = Blocks.STONE.defaultBlockState();
-            } else {
+            VolumeClassification classification = densityGrid.getSectionClassification(minY + i);
+            if (classification == VolumeClassification.EMPTY) {
                 column[i] = Blocks.AIR.defaultBlockState();
+            }
+
+            else if (classification == VolumeClassification.SOLID) {
+                column[i] = Blocks.STONE.defaultBlockState();
+            }
+
+            else {
+                double density = densityGrid.sampleDensity(x, minY + i, z);
+
+                if (density > 0) {
+                    column[i] = Blocks.STONE.defaultBlockState();
+                } else {
+                    column[i] = Blocks.AIR.defaultBlockState();
+                }
             }
         }
 
@@ -188,7 +230,7 @@ public class RealmsChunkGenerator extends ChunkGenerator {
                     SeedContext seedContext = new SeedContext(key);
                     NoiseFactory noiseFactory = new NoiseFactory(seedContext);
                     KarstTerrainProfile profile = new KarstTerrainProfile(noiseFactory, KarstParameters.defaults());
-                    profile.benchmark();
+                    //profile.benchmark();
                     return profile;
                 }
             );

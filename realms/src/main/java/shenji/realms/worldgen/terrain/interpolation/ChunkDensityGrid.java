@@ -1,6 +1,8 @@
 package shenji.realms.worldgen.terrain.interpolation;
 
 import shenji.realms.worldgen.terrain.TerrainProfile;
+import shenji.realms.worldgen.terrain.TerrainVolume;
+import shenji.realms.worldgen.terrain.VolumeClassification;
 
 public class ChunkDensityGrid {
 
@@ -12,15 +14,44 @@ public class ChunkDensityGrid {
     private final int originZ;
     private final int minY;
 
+    private static final int SECTION_HEIGHT = 16;
+    private final VolumeClassification[] sectionClassifications;
+
     public ChunkDensityGrid(TerrainProfile terrainProfile, int originX, int originZ, int minY, int height) {
         this.originX = originX;
         this.originZ = originZ;
         this.minY = minY;
+        this.sectionClassifications = new VolumeClassification[height / SECTION_HEIGHT];
 
         int samplesY = (height / SAMPLE_INTERVAL) + 1;
         samples = new double[HORIZONTAL_SAMPLES * HORIZONTAL_SAMPLES * samplesY];
 
+        for (int i = 0; i < sectionClassifications.length; i++) {
+            int sectionMinY = minY + 16 * i;
+            int sectionMaxY = sectionMinY + 16;
+
+            TerrainVolume terrainVolume = new TerrainVolume(originX, sectionMinY, originZ, originX + 16, sectionMaxY, originZ + 16);
+            sectionClassifications[i] = terrainProfile.classifyVolume(terrainVolume);
+        }
+
+        boolean[] requiredLayers = new boolean[samplesY];
+
+        for (int i = 0; i < sectionClassifications.length; i++) {
+            if (sectionClassifications[i] == VolumeClassification.UNKNOWN) {
+                int firstLayer = i * (SECTION_HEIGHT / SAMPLE_INTERVAL);
+                int lastLayer = firstLayer + (SECTION_HEIGHT / SAMPLE_INTERVAL);
+
+                for (int j = firstLayer; j <= lastLayer; j++) {
+                    requiredLayers[j] = true;
+                }
+            }
+        }
+
         for (int iy = 0; iy < samplesY; iy++) {
+            if (!requiredLayers[iy]) {
+                continue;
+            }
+
             for (int iz = 0; iz < HORIZONTAL_SAMPLES; iz++) {
                 for (int ix = 0; ix < HORIZONTAL_SAMPLES; ix++) {
                     int worldX = originX + ix * SAMPLE_INTERVAL;
@@ -64,4 +95,10 @@ public class ChunkDensityGrid {
 
         return Interpolation.trilerp(v000, v001, v100, v101, v010, v011, v110, v111, tx, ty, tz);
     }
+
+    public VolumeClassification getSectionClassification(int worldY) {
+        int sectionIndex = (worldY - minY) / SECTION_HEIGHT;
+        return sectionClassifications[sectionIndex];
+    }
+
 }

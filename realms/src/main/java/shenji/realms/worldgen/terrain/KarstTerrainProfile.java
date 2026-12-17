@@ -25,6 +25,9 @@ public class KarstTerrainProfile implements TerrainProfile {
     private final CellularPointSampler pillars;
     private final int cellSearchRadius;
 
+    private final double minGroundHeight;
+    private final double maxTerrainHeight;
+
     // caching
     private final Cache<CellKey, CellData> pillarCache;
     private final Cache<CellKey, List<CellData>> neighborhoodCache;
@@ -95,6 +98,9 @@ public class KarstTerrainProfile implements TerrainProfile {
 
         this.cellSearchRadius = (int) Math.ceil(calculateMaxFormationReach() / params.pillar().cellSize());
         this.pillars = noiseFactory.createCellular("karst/pillars", params.pillar().cellSize());
+
+        this.minGroundHeight = calculateMinGroundHeight();
+        this.maxTerrainHeight = calculateMaxTerrainHeight();
 
         this.pillarCache = Caffeine.newBuilder().maximumSize(4096).build();
         this.neighborhoodCache = Caffeine.newBuilder().maximumSize(512).build();
@@ -177,6 +183,19 @@ public class KarstTerrainProfile implements TerrainProfile {
     }
 
     // ------ ACTUAL DENSITY SAMPLING ----- //
+
+    @Override
+    public VolumeClassification classifyVolume(TerrainVolume terrainVolume) {
+        if (terrainVolume.minY() > maxTerrainHeight) {
+            return VolumeClassification.EMPTY;
+        }
+
+        if (terrainVolume.maxY() < minGroundHeight) {
+            return VolumeClassification.SOLID;
+        }
+
+        return VolumeClassification.UNKNOWN;
+    }
 
     @Override
     public double sampleDensity(double x, double y, double z) {
@@ -392,8 +411,6 @@ public class KarstTerrainProfile implements TerrainProfile {
         // params
         double primaryWarpAmplitude = params.distribution().primaryWarpAmplitude();
         double secondaryWarpAmplitude = params.distribution().secondaryWarpAmplitude();
-        double ridgeWidth = params.distribution().ridgeWidth();
-        double cellSize = params.distribution().cellSize();
 
         // warp
         var warped = DomainWarp.warp(
@@ -464,7 +481,6 @@ public class KarstTerrainProfile implements TerrainProfile {
         double pillarMinRadius = params.pillar().minimumRadius();
         double pillarMinAspectRatio = params.pillar().minAspectRatio();
         double pillarMaxAspectRatio = params.pillar().maxAspectRatio();
-        double clusterProbability = params.cluster().generationChance();
 
         // candidate positions
         List<PillarData> result = new ArrayList<>();
@@ -986,8 +1002,6 @@ public class KarstTerrainProfile implements TerrainProfile {
         double minPillarRadius = params.pillar().minimumRadius();
         double minPillarSlenderness = params.pillar().minSlenderness();
         double maxPillarAspectRatio = params.pillar().maxAspectRatio();
-        double groundBaseHeight = params.ground().baseHeight();
-        double groundAmplitude = params.ground().amplitude();
         double cliffRadiusCap = params.cliff().radiusCap();
         double cliffVariationAmplitude = params.cliff().variationAmplitude();
         double cliffDetailAmplitude = params.cliff().detailAmplitude();
@@ -1004,7 +1018,7 @@ public class KarstTerrainProfile implements TerrainProfile {
 
         // bounds
         double maxSummitHeight = pillarHeight + pillarHeightRange;
-        double minFoundationHeight = groundBaseHeight - groundAmplitude;
+        double minFoundationHeight = calculateMinGroundHeight();
         double maxPillarHeight = Math.max(0, maxSummitHeight - minFoundationHeight);
         double maxPillarRadius = Math.max(minPillarRadius, maxPillarHeight / (2.0 * minPillarSlenderness));
         double maxCliffRadius = Math.min(maxPillarRadius, cliffRadiusCap);
@@ -1026,92 +1040,36 @@ public class KarstTerrainProfile implements TerrainProfile {
         );
     }
 
-    // ----- BENCHMARK/PERF ----- //
+    private double calculateMinGroundHeight() {
+        double baseGroundElev = params.ground().baseHeight();
+        double groundAmp = params.ground().amplitude();
 
-    public void benchmark() {
-        final int warmupRounds = 15;
-        final int measurementRounds = 10;
-        final int chunksPerAxis = 8;
-        final int chunkCount = chunksPerAxis * chunksPerAxis;
-        final int samplesPerChunk = 5 * 5 * 257;
-
-        double checksum = 0.0;
-
-        System.out.println("===== KARST BENCHMARK =====");
-        System.out.println("Warming up JVM...");
-
-        // warmup
-        for (int i = 0; i < warmupRounds; i++) {
-            long start = System.nanoTime();
-            benchmarkDensityGrid(chunksPerAxis);
-            long end = System.nanoTime();
-
-            double elapsedMs = (end - start) / 1_000_000.0;
-
-            System.out.printf(
-                    "Warmup %d: %.2f ms (%.2f ms/chunk)%n",
-                    i + 1, elapsedMs, elapsedMs / chunkCount
-            );
-        }
-
-        System.out.println("Measuring performance...");
-
-        double totalMs = 0.0;
-        double bestMs = Double.POSITIVE_INFINITY;
-        double worstMs = 0.0;
-
-        for (int i = 0; i < measurementRounds; i++) {
-            long start = System.nanoTime();
-            checksum += benchmarkDensityGrid(chunksPerAxis);
-            long end = System.nanoTime();
-
-            double elapsedMs = (end - start) / 1_000_000.0;
-
-            totalMs += elapsedMs;
-            bestMs = Math.min(bestMs, elapsedMs);
-            worstMs = Math.max(worstMs, elapsedMs);
-
-            System.out.printf(
-                    "Round %d: %.2f ms (%.2f ms/chunk)%n",
-                    i + 1, elapsedMs, elapsedMs / chunkCount
-            );
-        }
-
-        double averageMs = totalMs / measurementRounds;
-
-        System.out.println("===== RESULTS =====");
-
-        System.out.printf("Average: %.2f ms%n", averageMs);
-        System.out.printf("Best: %.2f ms%n", bestMs);
-        System.out.printf("Worst: %.2f ms%n", worstMs);
-        System.out.printf("Average per chunk: %.2f ms%n",
-                averageMs / chunkCount);
-
-        System.out.printf("Density samples/sec: %.0f%n",
-                chunkCount * samplesPerChunk * 1000.0 / averageMs);
-
-        System.out.printf("Checksum: %.6f%n", checksum);
-        System.out.printf("Checksum per round: %.6f%n",
-                checksum / measurementRounds);
-
-        System.out.println("===================");
+        return baseGroundElev - groundAmp;
     }
 
-    private double benchmarkDensityGrid(int chunksPerAxis) {
-        double checksum = 0.0;
-        for (int chunkX = 0; chunkX < chunksPerAxis; chunkX++) {
-            for (int chunkZ = 0; chunkZ < chunksPerAxis; chunkZ++) {
-                int originX = chunkX * 16;
-                int originZ = chunkZ * 16;
-                for (int x = 0; x <= 16; x += 4) {
-                    for (int z = 0; z <= 16; z += 4) {
-                        for (int y = -512; y <= 512; y += 4) {
-                            checksum += sampleDensity(originX + x, y, originZ + z);
-                        }
-                    }
-                }
-            }
-        }
-        return checksum;
+    private double calculateMaxGroundHeight() {
+        double baseGroundElev = params.ground().baseHeight();
+        double groundAmp = params.ground().amplitude();
+        double ridgeAmp = params.region().ridgeAmplitude();
+        double foundationAmp = params.region().foundationAmplitude();
+
+        return baseGroundElev + groundAmp + ridgeAmp + foundationAmp;
+    }
+
+    private double calculateMaxTerrainHeight() {
+        double primaryHeight = params.pillar().height();
+        double primaryHeightRange = params.pillar().heightRange();
+        double maxCompanionHeight = params.companion().maxHeight();
+        double maxClusterHeight = params.cluster().maxHeight();
+        double summitAmp = params.summit().detailAmplitude();
+
+        double maxGroundHeight = calculateMaxGroundHeight();
+
+        double primarySummit = primaryHeight + primaryHeightRange;
+        double companionSummit = maxGroundHeight + maxCompanionHeight;
+        double clusterSummit = maxGroundHeight + maxClusterHeight;
+
+        double maxSummit = Math.max(primarySummit, Math.max(companionSummit, clusterSummit)) + summitAmp;
+        return Math.max(maxGroundHeight, maxSummit);
     }
 }

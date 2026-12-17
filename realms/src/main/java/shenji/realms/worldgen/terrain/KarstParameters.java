@@ -139,7 +139,7 @@ public record KarstParameters(
                         0.03f
                 ),
                 new GroundParameters(
-                        64,
+                        0,
                         12,
                         0.008f
                 ),
