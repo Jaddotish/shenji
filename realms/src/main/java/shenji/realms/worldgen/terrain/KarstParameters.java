@@ -33,8 +33,13 @@ public record KarstParameters(
 
     public record GroundParameters(
             double baseHeight,
-            double amplitude,
-            float frequency
+            double regionalAmplitude,
+            float regionalFrequency,
+            double warpAmplitude,
+            float warpFrequency,
+            double distanceThreshold,
+            double macroAmplitude,
+            float macroFrequency
     ) {}
 
     public record WarpParameters(
@@ -57,12 +62,7 @@ public record KarstParameters(
     ) {}
 
     public record RegionParameters(
-            float frequency,
-            double densityThreshold,
-            double foundationAmplitude,
-            int pointsPerCell,
-            float ridgeFrequency,
-            double ridgeAmplitude
+            int pointsPerCell
     ) {}
 
     public record DistributionParameters(
@@ -139,9 +139,14 @@ public record KarstParameters(
                         0.03f
                 ),
                 new GroundParameters(
-                        0,
-                        12,
-                        0.008f
+                        20.0,
+                        50.0,
+                        0.002f,
+                        100.0,
+                        0.003f,
+                        0.85,
+                        100.0,
+                        0.0005f
                 ),
                 new WarpParameters(
                         15,
@@ -161,12 +166,7 @@ public record KarstParameters(
                         20.0
                 ),
                 new RegionParameters(
-                        0.0015f,
-                        -0.15,
-                        20,
-                        3,
-                        0.004f,
-                        15
+                        3
                 ),
 
                 new DistributionParameters(

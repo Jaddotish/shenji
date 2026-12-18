@@ -33,9 +33,10 @@ public class KarstTerrainProfile implements TerrainProfile {
     private final Cache<CellKey, List<CellData>> neighborhoodCache;
 
     // ground elev
-    private final NoiseSampler2D ground;
-    private final NoiseSampler2D region;
-    private final NoiseSampler2D foundationRidges;
+    private final NoiseSampler2D groundRegional;
+    private final NoiseSampler2D groundWarpX;
+    private final NoiseSampler2D groundWarpZ;
+    private final NoiseSampler2D groundMacro;
 
     // formation distro
     private final NoiseSampler2D distributionPrimaryWarpX;
@@ -109,46 +110,51 @@ public class KarstTerrainProfile implements TerrainProfile {
         this.pillarCache = Caffeine.newBuilder().maximumSize(4096).build();
         this.neighborhoodCache = Caffeine.newBuilder().maximumSize(512).build();
 
-        this.ground = noiseFactory.create2D("karst/ground", noise -> {
+        this.groundRegional = noiseFactory.create2D("karst/ground_regional", noise -> {
+            noise.SetNoiseType(FastNoiseLite.NoiseType.Cellular);
+            noise.SetFrequency(params.ground().regionalFrequency());
+            noise.SetCellularDistanceFunction(FastNoiseLite.CellularDistanceFunction.Euclidean);
+            noise.SetCellularReturnType(FastNoiseLite.CellularReturnType.Distance);
+        });
+        this.groundWarpX = noiseFactory.create2D("karst/ground_warp_x", noise -> {
             noise.SetNoiseType(FastNoiseLite.NoiseType.OpenSimplex2);
-            noise.SetFrequency(params.ground().frequency());
+            noise.SetFrequency(params.ground().warpFrequency());
             noise.SetFractalType(FastNoiseLite.FractalType.FBm);
-            noise.SetFractalOctaves(3);
+            noise.SetFractalOctaves(2);
         });
-        this.region = noiseFactory.create2D("karst/region", noise -> {
+        this.groundWarpZ = noiseFactory.create2D("karst/ground_warp_z", noise -> {
             noise.SetNoiseType(FastNoiseLite.NoiseType.OpenSimplex2);
-            noise.SetFrequency(params.region().frequency());
+            noise.SetFrequency(params.ground().warpFrequency());
+            noise.SetFractalType(FastNoiseLite.FractalType.FBm);
+            noise.SetFractalOctaves(2);
         });
-        this.foundationRidges = noiseFactory.create2D("karst/foundation_ridges", noise -> {
+        this.groundMacro = noiseFactory.create2D("karst/ground_macro", noise -> {
             noise.SetNoiseType(FastNoiseLite.NoiseType.OpenSimplex2);
-            noise.SetFrequency(params.region().ridgeFrequency());
-            noise.SetFractalType(FastNoiseLite.FractalType.Ridged);
-            noise.SetFractalOctaves(3);
+            noise.SetFrequency(params.ground().macroFrequency());
         });
 
-        var distribution = params.distribution();
         this.distributionPrimaryWarpX = noiseFactory.create2D("karst/distribution_primary_warp_x", noise -> {
             noise.SetNoiseType(FastNoiseLite.NoiseType.Perlin);
-            noise.SetFrequency(distribution.primaryWarpFrequency());
+            noise.SetFrequency(params.distribution().primaryWarpFrequency());
         });
         this.distributionPrimaryWarpZ = noiseFactory.create2D("karst/distribution_primary_warp_z", noise -> {
             noise.SetNoiseType(FastNoiseLite.NoiseType.Perlin);
-            noise.SetFrequency(distribution.primaryWarpFrequency());
+            noise.SetFrequency(params.distribution().primaryWarpFrequency());
         });
         this.distributionSecondaryWarpX = noiseFactory.create2D("karst/distribution_secondary_warp_x", noise -> {
             noise.SetNoiseType(FastNoiseLite.NoiseType.Perlin);
-            noise.SetFrequency(distribution.secondaryWarpFrequency());
+            noise.SetFrequency(params.distribution().secondaryWarpFrequency());
         });
         this.distributionSecondaryWarpZ = noiseFactory.create2D("karst/distribution_secondary_warp_z", noise -> {
             noise.SetNoiseType(FastNoiseLite.NoiseType.Perlin);
-            noise.SetFrequency(distribution.secondaryWarpFrequency());
+            noise.SetFrequency(params.distribution().secondaryWarpFrequency());
         });
         this.distributionCells = noiseFactory.create2D("karst/distribution_cells", noise -> {
             noise.SetNoiseType(FastNoiseLite.NoiseType.Cellular);
             noise.SetCellularDistanceFunction(FastNoiseLite.CellularDistanceFunction.Euclidean);
             noise.SetCellularReturnType(FastNoiseLite.CellularReturnType.Distance2Sub);
             noise.SetFractalType(FastNoiseLite.FractalType.None);
-            noise.SetFrequency((float) (1.0 / distribution.cellSize()));
+            noise.SetFrequency((float) (1.0 / params.distribution().cellSize()));
         });
 
         this.warpX = noiseFactory.create2D("karst/warp_x", noise -> {
@@ -292,7 +298,8 @@ public class KarstTerrainProfile implements TerrainProfile {
             }
         }
 
-        return finalDensity;
+        //return finalDensity;
+        return groundDensity;
     }
 
     private double sampleRockMassDensity(
@@ -388,23 +395,26 @@ public class KarstTerrainProfile implements TerrainProfile {
 
     private double sampleGroundHeight(double x, double z) {
         // params
-        double groundBaseHeight = params.ground().baseHeight();
-        double groundAmplitude = params.ground().amplitude();
-        double ridgeAmplitude = params.region().ridgeAmplitude();
-        double threshold = params.region().densityThreshold();
-        double foundationAmplitude = params.region().foundationAmplitude();
+        double baseHeight = params.ground().baseHeight();
+        double macroAmp = params.ground().macroAmplitude();
+        double regionalAmp = params.ground().regionalAmplitude();
+        double warpAmp = params.ground().warpAmplitude();
+        double distanceThresh = params.ground().distanceThreshold();
 
-        // ground compos
-        double regionValue = Math.clamp((region.sample(x, z) - threshold) / (1 - threshold), 0, 1);
-        double smoothstep = regionValue * regionValue * (3 - 2 * regionValue);
+        double macroElev = groundMacro.sample(x, z);
 
-        double ridgeNoise = Math.clamp((foundationRidges.sample(x, z) + 1.0) / 2.0, 0, 1);
-        double groundRidge = ridgeAmplitude * smoothstep * ridgeNoise;
+        // warp
+        var warped = DomainWarp.warp(
+                new DomainWarp.Point2D(x, z),
 
-        return groundBaseHeight
-                + groundRidge
-                + groundAmplitude * ground.sample(x, z)
-                + foundationAmplitude * smoothstep;
+                (sx, sz) -> warpAmp * groundWarpX.sample(sx, sz),
+                (sx, sz) -> warpAmp * groundWarpZ.sample(sx, sz)
+        );
+
+        double warpedDistance = groundRegional.sample(warped.x(), warped.z()) + 1.0;
+        double normalizedWarpedElevation = 1.0 - 2 * (Math.clamp(warpedDistance / distanceThresh, 0.0, 1.0));
+
+        return baseHeight + macroAmp * macroElev + regionalAmp * normalizedWarpedElevation;
     }
 
     // ----- formation distro ----- //
@@ -1041,19 +1051,19 @@ public class KarstTerrainProfile implements TerrainProfile {
     }
 
     private double calculateMinGroundHeight() {
-        double baseGroundElev = params.ground().baseHeight();
-        double groundAmp = params.ground().amplitude();
+        double baseHeight = params.ground().baseHeight();
+        double macroAmp = params.ground().macroAmplitude();
+        double regionalAmp = params.ground().regionalAmplitude();
 
-        return baseGroundElev - groundAmp;
+        return baseHeight - regionalAmp - macroAmp;
     }
 
     private double calculateMaxGroundHeight() {
-        double baseGroundElev = params.ground().baseHeight();
-        double groundAmp = params.ground().amplitude();
-        double ridgeAmp = params.region().ridgeAmplitude();
-        double foundationAmp = params.region().foundationAmplitude();
+        double baseHeight = params.ground().baseHeight();
+        double macroAmp = params.ground().macroAmplitude();
+        double regionalAmp = params.ground().regionalAmplitude();
 
-        return baseGroundElev + groundAmp + ridgeAmp + foundationAmp;
+        return baseHeight + regionalAmp + macroAmp;
     }
 
     private double calculateMaxTerrainHeight() {

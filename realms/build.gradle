@@ -9,6 +9,10 @@ repositories {
 }
 
 configurations {
+    chunkRuntime {
+        canBeConsumed = false
+        canBeResolved = true
+    }
     lightingRuntime {
         canBeConsumed = false
         canBeResolved = true
@@ -23,6 +27,10 @@ dependencies {
     implementation project(':framework')
     implementation "net.fabricmc.fabric-api:fabric-api:${fabric_api_version}"
 
+    chunkRuntime "maven.modrinth:schunks:${seamlesschunks_version}"
+    chunkRuntime "maven.modrinth:architectury-api:${architectury_version}"
+    chunkRuntime "maven.modrinth:yacl:${yacl_version}"
+    chunkRuntime "maven.modrinth:chunky:${chunky_version}"
     lightingRuntime "maven.modrinth:scalablelux:${scalablelux_version}"
     shaderRuntime "maven.modrinth:iris:${iris_version}"
     shaderRuntime "maven.modrinth:sodium:${sodium_version}"
@@ -46,6 +54,7 @@ loom {
 ['runClient', 'runServer'].each { runTask ->
     tasks.named(runTask) {
         classpath configurations.lightingRuntime
+        classpath configurations.chunkRuntime
     }
 }
 
