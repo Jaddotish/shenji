@@ -61,7 +61,7 @@ public class KarstTerrainProfile implements TerrainProfile {
     private record PillarData(
             double x,
             double z,
-            double nominalSummitHeight,
+            double nominalHeight,
             double radius,
             double aspectRatio,
             double sinOrientation,
@@ -70,7 +70,11 @@ public class KarstTerrainProfile implements TerrainProfile {
             double supportRadius,
             double cliffNoiseScale,
             double radiusBound
-    ) {}
+    ) {
+        public double nominalSummitHeight() {
+            return foundationHeight + nominalHeight;
+        }
+    }
 
     private record CellData(
             List<PillarData> pillars,
@@ -279,7 +283,6 @@ public class KarstTerrainProfile implements TerrainProfile {
                 // pillars!
                 double pillarDensity = sampleRockMassDensity(
                         pillar,
-                        groundHeight,
                         summitHeight,
                         warped,
                         finalDensity
@@ -294,7 +297,6 @@ public class KarstTerrainProfile implements TerrainProfile {
 
     private double sampleRockMassDensity(
             PillarData pillar,
-            double groundHeight,
             double summitHeight,
             DomainWarp.Point3D warped,
             double currentDensity
@@ -329,8 +331,8 @@ public class KarstTerrainProfile implements TerrainProfile {
         double distance = Math.hypot(u / aspectRatio, v);
 
         // upwards taper
-        double pillarLength = Math.max(1.0, summitHeight - groundHeight);
-        double relativeHeight = (warped.y() - groundHeight) / pillarLength;
+        double pillarLength = Math.max(1.0, summitHeight - pillar.foundationHeight());
+        double relativeHeight = (warped.y() - pillar.foundationHeight()) / pillarLength;
         double taperFactor = Math.clamp(relativeHeight, 0.0, 1.0);
 
         double taperedRadius = pillarRadius * (1.0 - upwardTaper * taperFactor);
@@ -515,15 +517,14 @@ public class KarstTerrainProfile implements TerrainProfile {
 
             // foundation/height
             double summitPrimary = Hashing.hashToSignedDouble(point.seed());
-            double nominalSummitHeight = pillarHeight + pillarHeightRange * summitPrimary;
+            double nominalHeight = pillarHeight + pillarHeightRange * summitPrimary;
 
             double foundationHeight = sampleGroundHeight(point.x(), point.z());
-            double nominalPillarHeight = Math.max(0.0, nominalSummitHeight - foundationHeight);
 
             // width/radius
             double slenderness = pillarMinSlenderness + slendernessSample * (pillarMaxSlenderness - pillarMinSlenderness); // lerp
 
-            double nominalRadius = Math.max(pillarMinRadius, nominalPillarHeight / (2.0 * slenderness));
+            double nominalRadius = Math.max(pillarMinRadius, nominalHeight / (2.0 * slenderness));
 
             double aspectRatio = pillarMinAspectRatio + aspectScale * (pillarMaxAspectRatio - pillarMinAspectRatio); // lerp
             double orientation = orientationScale * Math.PI;
@@ -531,7 +532,7 @@ public class KarstTerrainProfile implements TerrainProfile {
             var anchor = createPillar(
                     point.x(),
                     point.z(),
-                    nominalSummitHeight,
+                    nominalHeight,
                     nominalRadius,
                     aspectRatio,
                     orientation,
@@ -579,7 +580,7 @@ public class KarstTerrainProfile implements TerrainProfile {
 
     private PillarData createPillar(
             double x, double z,
-            double nominalSummitHeight,
+            double nominalHeight,
             double radius,
             double aspectRatio,
             double orientationAngle,
@@ -597,7 +598,7 @@ public class KarstTerrainProfile implements TerrainProfile {
 
         return new PillarData(
             x, z,
-            nominalSummitHeight,
+            nominalHeight,
             radius,
             aspectRatio,
             sinOrientation,
@@ -679,7 +680,7 @@ public class KarstTerrainProfile implements TerrainProfile {
 
                 result.add(createPillar(
                         x, z,
-                        foundationHeight + height,
+                        height,
                         radius,
                         aspectRatio,
                         orientation,
@@ -780,7 +781,7 @@ public class KarstTerrainProfile implements TerrainProfile {
 
                 result.add(createPillar(
                         x, z,
-                        foundationHeight + height,
+                        height,
                         radius,
                         aspectRatio,
                         orientation,
@@ -830,6 +831,7 @@ public class KarstTerrainProfile implements TerrainProfile {
 
             double foundationHeight = sampleGroundHeight(x, z);
             double summitHeight = anchor.foundationHeight() + anchorHeight * constituent.heightScale();
+            double constituentHeight = summitHeight - foundationHeight;
 
             double radius = constituent.radius();
             double aspectRatio = constituent.aspectRatio();
@@ -837,7 +839,7 @@ public class KarstTerrainProfile implements TerrainProfile {
 
             result.add(createPillar(
                     x, z,
-                    summitHeight,
+                    constituentHeight,
                     radius,
                     aspectRatio,
                     orientation,
@@ -1017,9 +1019,7 @@ public class KarstTerrainProfile implements TerrainProfile {
         double envelopeExpansion = params.subdivision().envelopeExpansion();
 
         // bounds
-        double maxSummitHeight = pillarHeight + pillarHeightRange;
-        double minFoundationHeight = calculateMinGroundHeight();
-        double maxPillarHeight = Math.max(0, maxSummitHeight - minFoundationHeight);
+        double maxPillarHeight = pillarHeight + pillarHeightRange;
         double maxPillarRadius = Math.max(minPillarRadius, maxPillarHeight / (2.0 * minPillarSlenderness));
         double maxCliffRadius = Math.min(maxPillarRadius, cliffRadiusCap);
         double maxSupportRadius = maxPillarRadius * maxPillarAspectRatio;
@@ -1065,7 +1065,7 @@ public class KarstTerrainProfile implements TerrainProfile {
 
         double maxGroundHeight = calculateMaxGroundHeight();
 
-        double primarySummit = primaryHeight + primaryHeightRange;
+        double primarySummit = primaryHeight + primaryHeightRange + maxGroundHeight;
         double companionSummit = maxGroundHeight + maxCompanionHeight;
         double clusterSummit = maxGroundHeight + maxClusterHeight;
 
