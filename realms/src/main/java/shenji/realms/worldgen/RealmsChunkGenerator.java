@@ -60,9 +60,7 @@ public class RealmsChunkGenerator extends ChunkGenerator {
     }
 
     @Override
-    public void spawnOriginalMobs(WorldGenRegion worldGenRegion) {
-
-    }
+    public void spawnOriginalMobs(WorldGenRegion worldGenRegion) {}
 
     @Override
     public int getGenDepth() {
@@ -223,9 +221,7 @@ public class RealmsChunkGenerator extends ChunkGenerator {
                 key -> {
                     SeedContext seedContext = new SeedContext(key);
                     NoiseFactory noiseFactory = new NoiseFactory(seedContext);
-                    KarstTerrainProfile profile = new KarstTerrainProfile(noiseFactory, KarstParameters.defaults());
-                    //profile.benchmark();
-                    return profile;
+                    return new KarstTerrainProfile(noiseFactory, KarstParameters.defaults());
                 }
             );
     }

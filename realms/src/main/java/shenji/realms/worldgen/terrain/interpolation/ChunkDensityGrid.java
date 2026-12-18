@@ -68,7 +68,7 @@ public class ChunkDensityGrid {
     }
 
     private static int index(int ix, int iy, int iz) {
-        // flattened array, x: 0-4, z: 0-4, y: 0-128 (inclusive, assuming height 1024)
+        // flattened array, x: 0-4, z: 0-4, y: 0-256 (inclusive, assuming height 1024)
         return ((ix) + (HORIZONTAL_SAMPLES * iz) + (HORIZONTAL_SAMPLES * HORIZONTAL_SAMPLES * iy));
     }
 

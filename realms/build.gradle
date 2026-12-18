@@ -9,6 +9,10 @@ repositories {
 }
 
 configurations {
+    lightingRuntime {
+        canBeConsumed = false
+        canBeResolved = true
+    }
     shaderRuntime {
         canBeConsumed = false
         canBeResolved = true
@@ -19,6 +23,7 @@ dependencies {
     implementation project(':framework')
     implementation "net.fabricmc.fabric-api:fabric-api:${fabric_api_version}"
 
+    lightingRuntime "maven.modrinth:scalablelux:${scalablelux_version}"
     shaderRuntime "maven.modrinth:iris:${iris_version}"
     shaderRuntime "maven.modrinth:sodium:${sodium_version}"
 
@@ -35,6 +40,12 @@ loom {
             preferGradleTask = true
             runDir 'run'
         }
+    }
+}
+
+['runClient', 'runServer'].each { runTask ->
+    tasks.named(runTask) {
+        classpath configurations.lightingRuntime
     }
 }
 
