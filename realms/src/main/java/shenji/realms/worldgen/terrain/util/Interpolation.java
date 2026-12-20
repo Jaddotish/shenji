@@ -1,4 +1,4 @@
-package shenji.realms.worldgen.terrain.interpolation;
+package shenji.realms.worldgen.terrain.util;
 
 public class Interpolation {
 

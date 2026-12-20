@@ -1,8 +1,9 @@
-package shenji.realms.worldgen.terrain.interpolation;
+package shenji.realms.worldgen.terrain.sampling;
 
 import shenji.realms.worldgen.terrain.TerrainProfile;
 import shenji.realms.worldgen.terrain.TerrainVolume;
 import shenji.realms.worldgen.terrain.VolumeClassification;
+import shenji.realms.worldgen.terrain.util.Interpolation;
 
 public class ChunkDensityGrid {
 
