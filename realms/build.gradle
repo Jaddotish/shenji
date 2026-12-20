@@ -9,6 +9,10 @@ repositories {
 }
 
 configurations {
+    distantHorizonsRuntime {
+        canBeConsumed = false
+        canBeResolved = true
+    }
     chunkRuntime {
         canBeConsumed = false
         canBeResolved = true
@@ -27,10 +31,12 @@ dependencies {
     implementation project(':framework')
     implementation "net.fabricmc.fabric-api:fabric-api:${fabric_api_version}"
 
+    distantHorizonsRuntime "maven.modrinth:distanthorizons:${distant_horizons_version}"
     chunkRuntime "maven.modrinth:schunks:${seamlesschunks_version}"
     chunkRuntime "maven.modrinth:architectury-api:${architectury_version}"
     chunkRuntime "maven.modrinth:yacl:${yacl_version}"
-    chunkRuntime "maven.modrinth:chunky:${chunky_version}"
+    // Temporarily disabled: Distant Horizons 3.3.4 queries Chunky before it is ready at spawn.
+    // chunkRuntime "maven.modrinth:chunky:${chunky_version}"
     lightingRuntime "maven.modrinth:scalablelux:${scalablelux_version}"
     shaderRuntime "maven.modrinth:iris:${iris_version}"
     shaderRuntime "maven.modrinth:sodium:${sodium_version}"
@@ -47,6 +53,7 @@ loom {
             generateRunConfig = true
             preferGradleTask = true
             runDir 'run'
+            vmArg "-XX:+UseZGC"
         }
     }
 }
@@ -56,6 +63,10 @@ loom {
         classpath configurations.lightingRuntime
         classpath configurations.chunkRuntime
     }
+}
+
+tasks.named('runClient') {
+    classpath configurations.distantHorizonsRuntime
 }
 
 if (!providers.gradleProperty('withoutShaders').isPresent()) {
