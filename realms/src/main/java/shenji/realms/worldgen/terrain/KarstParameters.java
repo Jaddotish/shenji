@@ -37,9 +37,11 @@ public record KarstParameters(
             float regionalFrequency,
             double warpAmplitude,
             float warpFrequency,
-            double distanceThreshold,
             double macroAmplitude,
-            float macroFrequency
+            float macroFrequency,
+            double terraceSpacing,
+            double terraceStrength,
+            double terraceTransitionWidth
     ) {}
 
     public record WarpParameters(
@@ -139,14 +141,16 @@ public record KarstParameters(
                         0.03f
                 ),
                 new GroundParameters(
-                        20.0,
-                        50.0,
+                        0.0,
+                        70.0,
                         0.002f,
                         100.0,
                         0.003f,
-                        0.85,
-                        100.0,
-                        0.0005f
+                        150.0,
+                        0.0008f,
+                        30.0,
+                        0.5,
+                        0.35
                 ),
                 new WarpParameters(
                         15,

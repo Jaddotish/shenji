@@ -25,8 +25,8 @@ import org.jspecify.annotations.Nullable;
 import shenji.realms.worldgen.noise.NoiseFactory;
 import shenji.realms.worldgen.noise.SeedContext;
 import shenji.realms.worldgen.terrain.*;
-import shenji.realms.worldgen.terrain.interpolation.ChunkDensityCache;
-import shenji.realms.worldgen.terrain.interpolation.ChunkDensityGrid;
+import shenji.realms.worldgen.terrain.sampling.ChunkDensityCache;
+import shenji.realms.worldgen.terrain.sampling.ChunkDensityGrid;
 
 import java.util.List;
 import java.util.Set;
@@ -221,7 +221,7 @@ public class RealmsChunkGenerator extends ChunkGenerator {
                 key -> {
                     SeedContext seedContext = new SeedContext(key);
                     NoiseFactory noiseFactory = new NoiseFactory(seedContext);
-                    return new KarstTerrainProfile(noiseFactory, KarstParameters.defaults());
+                    return new LuranTerrainProfile(noiseFactory, LuranParameters.defaults());
                 }
             );
     }

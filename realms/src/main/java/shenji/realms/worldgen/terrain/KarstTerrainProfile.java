@@ -9,6 +9,8 @@ import shenji.realms.worldgen.noise.NoiseSampler2D;
 import shenji.realms.worldgen.noise.NoiseSampler3D;
 import shenji.realms.worldgen.noise.util.DomainWarp;
 import shenji.realms.worldgen.noise.util.Hashing;
+import shenji.realms.worldgen.terrain.util.Interpolation;
+import shenji.realms.worldgen.terrain.util.Terracing;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -111,10 +113,14 @@ public class KarstTerrainProfile implements TerrainProfile {
         this.neighborhoodCache = Caffeine.newBuilder().maximumSize(512).build();
 
         this.groundRegional = noiseFactory.create2D("karst/ground_regional", noise -> {
-            noise.SetNoiseType(FastNoiseLite.NoiseType.Cellular);
+            noise.SetNoiseType(FastNoiseLite.NoiseType.OpenSimplex2);
             noise.SetFrequency(params.ground().regionalFrequency());
             noise.SetCellularDistanceFunction(FastNoiseLite.CellularDistanceFunction.Euclidean);
             noise.SetCellularReturnType(FastNoiseLite.CellularReturnType.Distance);
+            noise.SetFractalType(FastNoiseLite.FractalType.Ridged);
+            noise.SetFractalOctaves(3);
+            noise.SetFractalLacunarity(2.0f);
+            noise.SetFractalGain(0.5f);
         });
         this.groundWarpX = noiseFactory.create2D("karst/ground_warp_x", noise -> {
             noise.SetNoiseType(FastNoiseLite.NoiseType.OpenSimplex2);
@@ -399,7 +405,10 @@ public class KarstTerrainProfile implements TerrainProfile {
         double macroAmp = params.ground().macroAmplitude();
         double regionalAmp = params.ground().regionalAmplitude();
         double warpAmp = params.ground().warpAmplitude();
-        double distanceThresh = params.ground().distanceThreshold();
+        double spacing = params.ground().terraceSpacing();
+        double strength = params.ground().terraceStrength();
+        double width = params.ground().terraceTransitionWidth();
+
 
         double macroElev = groundMacro.sample(x, z);
 
@@ -411,10 +420,10 @@ public class KarstTerrainProfile implements TerrainProfile {
                 (sx, sz) -> warpAmp * groundWarpZ.sample(sx, sz)
         );
 
-        double warpedDistance = groundRegional.sample(warped.x(), warped.z()) + 1.0;
-        double normalizedWarpedElevation = 1.0 - 2 * (Math.clamp(warpedDistance / distanceThresh, 0.0, 1.0));
+        double regionalElev = groundRegional.sample(warped.x(), warped.z());
 
-        return baseHeight + macroAmp * macroElev + regionalAmp * normalizedWarpedElevation;
+        double height = baseHeight + macroAmp * macroElev + regionalAmp * regionalElev;
+        return Terracing.terrace(height, spacing, strength, width);
     }
 
     // ----- formation distro ----- //
@@ -532,11 +541,11 @@ public class KarstTerrainProfile implements TerrainProfile {
             double foundationHeight = sampleGroundHeight(point.x(), point.z());
 
             // width/radius
-            double slenderness = pillarMinSlenderness + slendernessSample * (pillarMaxSlenderness - pillarMinSlenderness); // lerp
+            double slenderness = Interpolation.lerp(pillarMinSlenderness, pillarMaxSlenderness, slendernessSample);
 
             double nominalRadius = Math.max(pillarMinRadius, nominalHeight / (2.0 * slenderness));
 
-            double aspectRatio = pillarMinAspectRatio + aspectScale * (pillarMaxAspectRatio - pillarMinAspectRatio); // lerp
+            double aspectRatio = Interpolation.lerp(pillarMinAspectRatio, pillarMaxAspectRatio, aspectScale);
             double orientation = orientationScale * Math.PI;
 
             var anchor = createPillar(
@@ -652,8 +661,8 @@ public class KarstTerrainProfile implements TerrainProfile {
         double angularSpread = Math.toRadians(100.0 + 120.0 * random.nextDouble());
 
         for (int i = 0; i < candidateCount; i++) {
-            double radius = minRadius + random.nextDouble() * (maxRadius - minRadius); // lerp
-            double height = minHeight + random.nextDouble() * (maxHeight - minHeight); // lerp
+            double radius = Interpolation.lerp(minRadius, maxRadius, random.nextDouble());
+            double height = Interpolation.lerp(minHeight, maxHeight, random.nextDouble());
 
             double u = random.nextDouble();
             double slendernessLimit = minSlendernessLimit
@@ -670,7 +679,7 @@ public class KarstTerrainProfile implements TerrainProfile {
 
                 double anchorExtent = calculateFormationExtent(anchor, direction);
 
-                double gap = minGap + random.nextDouble() * (maxGap - minGap); // lerp
+                double gap = Interpolation.lerp(minGap, maxGap, random.nextDouble());
                 double offset = (anchorExtent * 0.85) + supportRadius + gap;
 
                 double x = anchor.x() + Math.cos(direction) * offset;
@@ -763,8 +772,8 @@ public class KarstTerrainProfile implements TerrainProfile {
         int candidateCount = random.nextInt(minCandidates, maxCandidates + 1);
 
         for (int i = 0; i < candidateCount; i++) {
-            double radius = minRadius + random.nextDouble() * (maxRadius - minRadius); // lerp
-            double height = minHeight + random.nextDouble() * (maxHeight - minHeight); // lerp
+            double radius = Interpolation.lerp(minRadius, maxRadius, random.nextDouble());
+            double height = Interpolation.lerp(minHeight, maxHeight, random.nextDouble());
 
             double u = random.nextDouble();
             double slendernessLimit = minSlendernessLimit
@@ -1054,16 +1063,24 @@ public class KarstTerrainProfile implements TerrainProfile {
         double baseHeight = params.ground().baseHeight();
         double macroAmp = params.ground().macroAmplitude();
         double regionalAmp = params.ground().regionalAmplitude();
+        double spacing = params.ground().terraceSpacing();
+        double strength = params.ground().terraceStrength();
+        double width = params.ground().terraceTransitionWidth();
 
-        return baseHeight - regionalAmp - macroAmp;
+        double height = baseHeight - regionalAmp - macroAmp;
+        return Terracing.terrace(height, spacing, strength, width);
     }
 
     private double calculateMaxGroundHeight() {
         double baseHeight = params.ground().baseHeight();
         double macroAmp = params.ground().macroAmplitude();
         double regionalAmp = params.ground().regionalAmplitude();
+        double spacing = params.ground().terraceSpacing();
+        double strength = params.ground().terraceStrength();
+        double width = params.ground().terraceTransitionWidth();
 
-        return baseHeight + regionalAmp + macroAmp;
+        double height = baseHeight + regionalAmp + macroAmp;
+        return Terracing.terrace(height, spacing, strength, width);
     }
 
     private double calculateMaxTerrainHeight() {
