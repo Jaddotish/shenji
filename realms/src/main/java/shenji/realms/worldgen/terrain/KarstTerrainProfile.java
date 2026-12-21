@@ -304,8 +304,8 @@ public class KarstTerrainProfile implements TerrainProfile {
             }
         }
 
-        //return finalDensity;
-        return groundDensity;
+        return finalDensity;
+        //return groundDensity;
     }
 
     private double sampleRockMassDensity(

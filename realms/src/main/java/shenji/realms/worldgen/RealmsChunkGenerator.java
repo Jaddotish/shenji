@@ -221,7 +221,8 @@ public class RealmsChunkGenerator extends ChunkGenerator {
                 key -> {
                     SeedContext seedContext = new SeedContext(key);
                     NoiseFactory noiseFactory = new NoiseFactory(seedContext);
-                    return new LuranTerrainProfile(noiseFactory, LuranParameters.defaults());
+                    //return new LuranTerrainProfile(noiseFactory, LuranParameters.defaults());
+                    return new KarstTerrainProfile(noiseFactory, KarstParameters.defaults());
                 }
             );
     }
