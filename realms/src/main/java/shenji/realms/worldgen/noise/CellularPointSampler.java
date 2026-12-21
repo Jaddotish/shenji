@@ -11,6 +11,10 @@ public class CellularPointSampler {
     private final long seed;
     private final double cellSize;
 
+    public double sample() {
+        return 0;
+    }
+
     public record FeaturePoint(long seed, double x, double z) {}
 
     public CellularPointSampler(long seed, double cellSize) {
