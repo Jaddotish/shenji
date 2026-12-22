@@ -4,8 +4,7 @@ import shenji.realms.internal.fastnoiselite.FastNoiseLite;
 import shenji.realms.worldgen.noise.NoiseFactory;
 import shenji.realms.worldgen.noise.NoiseSampler2D;
 import shenji.realms.worldgen.noise.NoiseSampler3D;
-import shenji.realms.worldgen.terrain.util.Interpolation;
-import shenji.realms.worldgen.terrain.util.SmoothStep;
+import shenji.realms.worldgen.terrain.util.DensityOperations;
 
 public class LuranTerrainProfile implements TerrainProfile {
 
@@ -37,9 +36,6 @@ public class LuranTerrainProfile implements TerrainProfile {
         this.summitNoise = noiseFactory.create2D("luran/summit", noise -> {
             noise.SetNoiseType(FastNoiseLite.NoiseType.OpenSimplex2);
             noise.SetFractalType(FastNoiseLite.FractalType.None);
-            noise.SetFractalOctaves(1);
-            noise.SetFractalLacunarity(2.0f);
-            noise.SetFractalGain(0.4f);
             noise.SetFrequency(0.022f);
         });
     }
@@ -47,12 +43,27 @@ public class LuranTerrainProfile implements TerrainProfile {
 
     @Override
     public double sampleDensity(double x, double y, double z) {
-        double centerX = 0.0;
-        double centerZ = 0.0;
-        double baseElevation = 64.0;
-        double height = 180.0;
-        double halfWidthX = 18.0;
-        double halfWidthZ = 12.0;
+        double columnDensityA = sampleColumnDensity(x, y, z, 0.0, 0.0, 64.0, 180.0, 18.0, 12.0);
+        double columnDensityB = sampleColumnDensity(x, y, z, 34.0, 4.0, 64.0, 145.0, 12.0, 10.0);
+
+        double t = Math.clamp((y - 64.0) / 180.0, 0.0, 1.0);
+        double v = Math.clamp(1.0 - (t / 0.65), 0.0, 1.0);
+        double k = 16.0 * DensityOperations.smoothStep(v);
+
+        double formationDensity = DensityOperations.smoothMax(columnDensityA, columnDensityB, k);
+        double groundDensity = 64.0 - y;
+
+        return Math.max(formationDensity, groundDensity);
+    }
+
+    private double sampleColumnDensity(
+            double x, double y, double z,
+            double centerX, double centerZ,
+            double baseElevation,
+            double height,
+            double halfWidthX,
+            double halfWidthZ
+    ) {
         double exponent = 3.5;
 
         double morphology = morphologyNoise.sample(
@@ -68,12 +79,13 @@ public class LuranTerrainProfile implements TerrainProfile {
         );
 
         double t = Math.clamp((y - baseElevation) / height, 0.0, 1.0);
+        double v = Math.clamp(1.0 - (t / 0.65), 0.0, 1.0);
+        double b = 1 + 0.35 * DensityOperations.smoothStep(v);
         double u = Math.clamp((t - 0.85) / 0.15, 0.0, 1.0);
-        double s = SmoothStep.smoothstep(u);
-        double m = 1 - 0.2 * s;
+        double m = 1 - 0.2 * DensityOperations.smoothStep(u);
 
-        halfWidthX *= m;
-        halfWidthZ *= m;
+        halfWidthX *= m * b;
+        halfWidthZ *= m * b;
 
         double erosion = Math.max(0.0, 1.0 - 3.0 * Math.abs(strata));
         erosion = erosion * erosion;
@@ -89,12 +101,26 @@ public class LuranTerrainProfile implements TerrainProfile {
         horizontalDensity -= 2.0 * erosion;
 
         double summitHeight = baseElevation + height + 10.0 * summitNoise.sample(x, z);
-
         double verticalDensity = summitHeight - y;
 
-        double groundDensity = baseElevation - y;
+        return Math.min(horizontalDensity, verticalDensity);
+    }
 
-        double columnDensity = Math.min(horizontalDensity, verticalDensity);
-        return Math.max(columnDensity, groundDensity);
+    private double sampleFoundationDensity(
+            double x, double y, double z,
+            double centerX, double centerZ,
+            double baseElevation
+    ) {
+        double halfWidthX = 45.0;
+        double halfWidthZ = 35.0;
+        double height = 32.0;
+
+        double rSquared = ((x - centerX) / halfWidthX) * ((x - centerX) / halfWidthX)
+                + ((z - centerZ) / halfWidthZ) * ((z - centerZ) / halfWidthZ);
+
+        double f = Math.max(0.0, 1.0 - rSquared);
+        double foundationHeight = baseElevation + height * f * f;
+
+        return foundationHeight - y;
     }
 }

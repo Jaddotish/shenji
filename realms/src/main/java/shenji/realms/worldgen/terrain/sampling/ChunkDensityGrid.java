@@ -3,7 +3,7 @@ package shenji.realms.worldgen.terrain.sampling;
 import shenji.realms.worldgen.terrain.TerrainProfile;
 import shenji.realms.worldgen.terrain.TerrainVolume;
 import shenji.realms.worldgen.terrain.VolumeClassification;
-import shenji.realms.worldgen.terrain.util.Interpolation;
+import shenji.realms.worldgen.terrain.util.DensityOperations;
 
 public class ChunkDensityGrid {
 
@@ -95,7 +95,7 @@ public class ChunkDensityGrid {
         double v110 = samples[index(ix + 1, iy + 1, iz)];
         double v111 = samples[index(ix + 1, iy + 1, iz + 1)];
 
-        return Interpolation.trilerp(v000, v001, v100, v101, v010, v011, v110, v111, tx, ty, tz);
+        return DensityOperations.trilerp(v000, v001, v100, v101, v010, v011, v110, v111, tx, ty, tz);
     }
 
     public VolumeClassification getSectionClassification(int worldY) {

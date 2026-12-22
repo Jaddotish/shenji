@@ -6,7 +6,7 @@ import shenji.realms.internal.fastnoiselite.FastNoiseLite;
 import shenji.realms.worldgen.noise.*;
 import shenji.realms.worldgen.noise.util.DomainWarp;
 import shenji.realms.worldgen.noise.util.Hashing;
-import shenji.realms.worldgen.terrain.util.Interpolation;
+import shenji.realms.worldgen.terrain.util.DensityOperations;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -222,7 +222,7 @@ public class OldLuranTerrainProfile implements TerrainProfile {
 
         // fracture density
         double relativeEnvelopeHeight = (y - lowerHeight) / (effectiveUpperHeight - lowerHeight);
-        double requiredFractureDistance = Interpolation.lerp(floorThreshold, intactThreshold, shapeVerticalErosion(relativeEnvelopeHeight));
+        double requiredFractureDistance = DensityOperations.lerp(floorThreshold, intactThreshold, shapeVerticalErosion(relativeEnvelopeHeight));
 
         double densityScale = cellScale * fractureWidth * 0.5;
         double fractureDensity = (adjustedDistance - requiredFractureDistance) * densityScale;
@@ -288,7 +288,7 @@ public class OldLuranTerrainProfile implements TerrainProfile {
         double width = params.secondaryFracture().width();
 
         double secondaryFractureDepthValue = Math.clamp((secondaryFractureDepth.sample(x, z) + 1.0) / 2.0, 0.0, 1.0);
-        double depthFraction = Interpolation.lerp(minDepthFraction, maxDepthFraction, secondaryFractureDepthValue);
+        double depthFraction = DensityOperations.lerp(minDepthFraction, maxDepthFraction, secondaryFractureDepthValue);
 
         double fractureDepth = depthFraction * (effectiveUpperHeight - lowerHeight);
         double terminationHeight = effectiveUpperHeight - fractureDepth;
@@ -315,7 +315,7 @@ public class OldLuranTerrainProfile implements TerrainProfile {
 
         double erosionFactor = summitErosionFraction * Math.pow(u, summitErosionExponent);
 
-        return Interpolation.lerp(effectiveUpperHeight, lowerHeight, erosionFactor);
+        return DensityOperations.lerp(effectiveUpperHeight, lowerHeight, erosionFactor);
     }
 
     // ----- remnant sampling ----- //
@@ -437,19 +437,19 @@ public class OldLuranTerrainProfile implements TerrainProfile {
         double massifMargin = sampleMassifMargin(centerX, centerZ);
         double attachmentFactor = Math.clamp(1.0 + massifMargin / marginRange, 0.0, 1.0);
 
-        double localMaxRadius = Interpolation.lerp(detachedMaxRadius, maxRadius, attachmentFactor);
+        double localMaxRadius = DensityOperations.lerp(detachedMaxRadius, maxRadius, attachmentFactor);
 
         long radiusHash = Hashing.mix(center.seed() ^ 0x2d5a264f61a7293eL);
         long heightFractionHash = Hashing.mix(center.seed() ^ 0xbdef4d72a7b0419bL);
         long aspectHash = Hashing.mix(center.seed() ^ 0xbb09bab1a8148cadL);
         long orientationHash = Hashing.mix(center.seed() ^ 0xc0a6e1edac8078baL);
 
-        double radius = Interpolation.lerp(minRadius, localMaxRadius, Hashing.hashToUnitDouble(radiusHash));
-        double heightFraction = Interpolation.lerp(minHeightFraction, maxHeightFraction, Hashing.hashToUnitDouble(heightFractionHash));
-        double aspectRatio = Interpolation.lerp(minAspectRatio, maxAspectRatio, Hashing.hashToUnitDouble(aspectHash));
-        double orientation = Interpolation.lerp(0.0, 2 * Math.PI, Hashing.hashToUnitDouble(orientationHash));
+        double radius = DensityOperations.lerp(minRadius, localMaxRadius, Hashing.hashToUnitDouble(radiusHash));
+        double heightFraction = DensityOperations.lerp(minHeightFraction, maxHeightFraction, Hashing.hashToUnitDouble(heightFractionHash));
+        double aspectRatio = DensityOperations.lerp(minAspectRatio, maxAspectRatio, Hashing.hashToUnitDouble(aspectHash));
+        double orientation = DensityOperations.lerp(0.0, 2 * Math.PI, Hashing.hashToUnitDouble(orientationHash));
 
-        double summitElevation = Interpolation.lerp(envelope.lowerHeight(), envelope.upperHeight(), heightFraction);
+        double summitElevation = DensityOperations.lerp(envelope.lowerHeight(), envelope.upperHeight(), heightFraction);
 
         return new RemnantData(
                 centerX,
