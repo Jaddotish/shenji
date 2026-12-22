@@ -95,10 +95,13 @@ public class LuranTerrainProfile implements TerrainProfile {
         double secondTerm = Math.abs((z - centerZ) / halfWidthZ);
         secondTerm = Math.pow(secondTerm, exponent);
 
+        double setbackDensity = sampleSetbackDensity(x, y, z, centerX, centerZ, baseElevation, height);
+
         double horizontalDensity = 1.0 - Math.pow((firstTerm + secondTerm), 1.0 / exponent);
         horizontalDensity = horizontalDensity * Math.min(halfWidthX, halfWidthZ);
         horizontalDensity += morphology * 3.5;
         horizontalDensity -= 2.0 * erosion;
+        horizontalDensity += setbackDensity;
 
         double summitHeight = baseElevation + height + 10.0 * summitNoise.sample(x, z);
         double verticalDensity = summitHeight - y;
@@ -122,5 +125,26 @@ public class LuranTerrainProfile implements TerrainProfile {
         double foundationHeight = baseElevation + height * f * f;
 
         return foundationHeight - y;
+    }
+
+    private double sampleSetbackDensity(
+            double x, double y, double z,
+            double centerX, double centerZ,
+            double baseElevation, double height
+    ) {
+        double setbackElevation = 0.55;
+        double setbackDepth = 7.0;
+        double setbackTransition = 8.0;
+        double setbackAngle = Math.PI / 2.0;
+
+        double actualSetbackElevation = baseElevation + setbackElevation * height;
+        double vs = Math.clamp((actualSetbackElevation + setbackTransition / 2.0 - y) / setbackTransition, 0.0, 1.0);
+        double verticalWeight = DensityOperations.smoothStep(vs);
+
+        double angle = Math.atan2(z - centerZ, x - centerX);
+        double directionalInfluence = Math.max(0, Math.cos(angle - setbackAngle));
+        directionalInfluence = directionalInfluence * directionalInfluence;
+
+       return setbackDepth * verticalWeight * directionalInfluence;
     }
 }
