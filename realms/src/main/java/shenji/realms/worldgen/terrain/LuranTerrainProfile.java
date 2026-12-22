@@ -4,10 +4,7 @@ import com.github.benmanes.caffeine.cache.Caffeine;
 import com.github.benmanes.caffeine.cache.LoadingCache;
 import net.minecraft.world.level.levelgen.synth.Noise;
 import shenji.realms.internal.fastnoiselite.FastNoiseLite;
-import shenji.realms.worldgen.noise.CellularPointSampler;
-import shenji.realms.worldgen.noise.NoiseFactory;
-import shenji.realms.worldgen.noise.NoiseSampler2D;
-import shenji.realms.worldgen.noise.NoiseSampler3D;
+import shenji.realms.worldgen.noise.*;
 import shenji.realms.worldgen.noise.util.DomainWarp;
 import shenji.realms.worldgen.noise.util.Hashing;
 import shenji.realms.worldgen.terrain.util.Interpolation;
@@ -39,7 +36,7 @@ public class LuranTerrainProfile implements TerrainProfile{
     private final NoiseSampler3D fractureWarpX;
     private final NoiseSampler3D fractureWarpZ;
 
-    private final NoiseSampler2D secondaryFractures;
+    private final NonuniformCellularSampler secondaryFractures;
     private final NoiseSampler2D secondaryFractureDepth;
 
     // erosion
@@ -92,12 +89,7 @@ public class LuranTerrainProfile implements TerrainProfile{
             noise.SetNoiseType(FastNoiseLite.NoiseType.OpenSimplex2);
             noise.SetFrequency(params.fracture().fractureWarpFrequency());
         });
-        this.secondaryFractures = noiseFactory.create2D("luran/fractures_secondary", noise -> {
-            noise.SetNoiseType(FastNoiseLite.NoiseType.Cellular);
-            noise.SetCellularDistanceFunction(FastNoiseLite.CellularDistanceFunction.Euclidean);
-            noise.SetCellularReturnType(FastNoiseLite.CellularReturnType.Distance2Sub);
-            noise.SetFrequency((float) (1.0 / params.secondaryFracture().cellScale()));
-        });
+        this.secondaryFractures = noiseFactory.createNonuniformCellular("luran/fractures_secondary", params.secondaryFracture().cellScale());
         this.secondaryFractureDepth = noiseFactory.create2D("luran/fractures_secondary_depth", noise -> {
             noise.SetNoiseType(FastNoiseLite.NoiseType.OpenSimplex2);
             noise.SetFrequency(params.secondaryFracture().depthFrequency());
@@ -236,11 +228,13 @@ public class LuranTerrainProfile implements TerrainProfile{
         double densityScale = cellScale * fractureWidth * 0.5;
         double fractureDensity = (adjustedDistance - requiredFractureDistance) * densityScale;
 
-        double secondaryFractureDensity = sampleSecondaryFractureDensity(x, y, z, effectiveUpperHeight, lowerHeight);
+        var sample = secondaryFractures.sample(x, z);
+
+        double secondaryFractureDensity = sampleSecondaryFractureDensity(sample, x, y, z, effectiveUpperHeight, lowerHeight);
         double rockDensity = Math.min(fractureDensity, secondaryFractureDensity);
 
         // density compos
-        double upperDensity = effectiveUpperHeight - y;
+        double upperDensity = sampleSecondarySummitHeight(sample, effectiveUpperHeight, lowerHeight) - y;
         double foundationDensity = lowerHeight - y;
 
         return Math.max(
@@ -281,10 +275,16 @@ public class LuranTerrainProfile implements TerrainProfile{
     }
 
     // ----- fractures ----- //
-    private double sampleSecondaryFractureDensity(double x, double y, double z, double effectiveUpperHeight, double lowerHeight) {
+    private double sampleSecondaryFractureDensity(
+            NonuniformCellularSampler.CellularSample sample,
+            double x,
+            double y,
+            double z,
+            double effectiveUpperHeight,
+            double lowerHeight
+    ) {
         double minDepthFraction = params.secondaryFracture().minDepthFraction();
         double maxDepthFraction = params.secondaryFracture().maxDepthFraction();
-        double cellScale = params.secondaryFracture().cellScale();
         double terminationFraction = params.secondaryFracture().terminationFraction();
         double width = params.secondaryFracture().width();
 
@@ -294,7 +294,7 @@ public class LuranTerrainProfile implements TerrainProfile{
         double fractureDepth = depthFraction * (effectiveUpperHeight - lowerHeight);
         double terminationHeight = effectiveUpperHeight - fractureDepth;
 
-        double fractureDistance = (secondaryFractures.sample(x, z) + 1.0) * (cellScale / 2.0);
+        double fractureDistance = (sample.f2() - sample.f1()) / 2.0;
 
         double terminationLength = fractureDepth * terminationFraction;
         double openingFactor = Math.clamp((y - terminationHeight) / terminationLength, 0.0, 1.0);
@@ -305,6 +305,18 @@ public class LuranTerrainProfile implements TerrainProfile{
         double verticalDensity = terminationHeight - y;
 
         return Math.max(horizontalDensity, verticalDensity);
+    }
+
+    private double sampleSecondarySummitHeight(NonuniformCellularSampler.CellularSample sample, double effectiveUpperHeight, double lowerHeight) {
+        double summitErosionFraction = params.secondaryFracture().summitErosionFraction();
+        double summitErosionExponent = params.secondaryFracture().summitErosionExponent();
+
+        long hash = Hashing.mix(sample.nearest().seed() ^ 0x7a3c91e5b82f604dL);
+        double u = Hashing.hashToUnitDouble(hash);
+
+        double erosionFactor = summitErosionFraction * Math.pow(u, summitErosionExponent);
+
+        return Interpolation.lerp(effectiveUpperHeight, lowerHeight, erosionFactor);
     }
 
     // ----- remnant sampling ----- //

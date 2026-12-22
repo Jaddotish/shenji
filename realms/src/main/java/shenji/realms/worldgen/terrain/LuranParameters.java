@@ -42,7 +42,9 @@ public record LuranParameters (
             double minDepthFraction,
             double maxDepthFraction,
             float depthFrequency,
-            double terminationFraction
+            double terminationFraction,
+            double summitErosionFraction,
+            double summitErosionExponent
     ) {}
 
     public record RemnantParameters(
@@ -93,12 +95,14 @@ public record LuranParameters (
                         0.25
                 ),
                 new SecondaryFractureParameters(
-                        55.0,
+                        75.0,
                         7.0,
                         0.25,
                         0.95,
                         0.012f,
-                        0.2
+                        0.2,
+                        0.5,
+                        2.0
                 ),
                 new RemnantParameters(
                         45.0,

@@ -34,6 +34,11 @@ public class NoiseFactory {
         return new CellularPointSampler(seed, cellSize);
     }
 
+    public NonuniformCellularSampler createNonuniformCellular(String name, double cellSize) {
+        long seed = seedContext.deriveSeed(name);
+        return new NonuniformCellularSampler(seed, cellSize);
+    }
+
     // creates the noise
     private FastNoiseLite createNoise(String name, Consumer<FastNoiseLite> configure) {
         int seed = seedContext.deriveSeed(name);
