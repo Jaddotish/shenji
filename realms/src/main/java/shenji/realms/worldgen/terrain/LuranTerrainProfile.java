@@ -6,6 +6,7 @@ import shenji.realms.worldgen.noise.NoiseSampler2D;
 import shenji.realms.worldgen.noise.NoiseSampler3D;
 import shenji.realms.worldgen.terrain.util.DensityOperations;
 
+import java.util.ArrayList;
 import java.util.List;
 
 public class LuranTerrainProfile implements TerrainProfile {
@@ -35,7 +36,7 @@ public class LuranTerrainProfile implements TerrainProfile {
     private record LuranFormation(
             double baseElevation,
             double blendStrength,
-            double blendHeightRange,
+            double blendDecayRate,
             List<LuranColumn> columns
     ) {}
 
@@ -47,7 +48,7 @@ public class LuranTerrainProfile implements TerrainProfile {
     private final NoiseSampler2D summitNoise;
 
     // temp
-    private final LuranFormation testFormation;
+    private final List<LuranFormation> testFormations;
 
     // ----- constructor ----- //
     public LuranTerrainProfile(NoiseFactory noiseFactory, LuranParameters params) {
@@ -69,37 +70,181 @@ public class LuranTerrainProfile implements TerrainProfile {
             noise.SetFrequency(params.summitParameters().frequency());
         });
 
-        // temp
-        CliffSetback setback = new CliffSetback(
-                0.55, 7.0, 8.0, Math.PI / 2.0
-        );
+        // ------------------ TEMP
 
-        LuranColumn columnA = new LuranColumn(
+        // one
+        CliffSetback oneSetback = new CliffSetback(0.55, 7.0, 8.0, Math.PI / 2.0);
+
+        LuranColumn oneColumnA = new LuranColumn(
                 0.0, 0.0,
                 180.0,
                 18.0, 12.0,
                 3.5,
                 0.35, 0.65,
                 0.20, 0.15,
-                List.of(setback)
+                List.of()
         );
 
-        LuranColumn columnB = new LuranColumn(
+        LuranColumn oneColumnB = new LuranColumn(
                 34.0, 4.0,
                 145.0,
                 12.0, 10.0,
                 3.5,
                 0.35, 0.65,
                 0.20, 0.15,
-                List.of(setback)
+                List.of(oneSetback)
         );
 
-        this.testFormation = new LuranFormation(
-                64.0,
-                16.0,
-                0.65,
-                List.of(columnA, columnB)
+        // two
+        LuranColumn twoColumn = new LuranColumn(
+                -120.0, 0.0,
+                165.0,
+                8.0, 7.0,
+                2.8,
+                0.15,
+                0.45,
+                0.30,
+                0.15,
+                List.of()
         );
+
+        // three
+        CliffSetback threeSetbackA = new CliffSetback(0.35, 7.0, 8.0, Math.PI / 3.0);
+        CliffSetback threeSetbackB = new CliffSetback(0.70, 5.0, 6.0, Math.PI);
+
+        LuranColumn threeColumn = new LuranColumn(
+                0.0, -140.0,
+                160.0,
+                34.0, 25.0,
+                3.2,
+                0.15,
+                0.50,
+                0.15, 0.20,
+                List.of(threeSetbackA, threeSetbackB)
+        );
+
+        // four
+        LuranColumn fourColumnA = new LuranColumn(
+                140.0, 0.0,
+                185.0,
+                23.0, 17.0,
+                3.2,
+                0.20,
+                0.50,
+                0.20,
+                0.15,
+                List.of()
+        );
+
+        LuranColumn fourColumnB = new LuranColumn(
+                170.0, 8.0,
+                75.0,
+                13.0, 11.0,
+                3.5,
+                0.25,
+                0.45,
+                0.10,
+                0.20,
+                List.of()
+        );
+
+        // five
+        CliffSetback fiveSetbackA = new CliffSetback(0.45, 6.0, 8.0, Math.PI / 3.0);
+        CliffSetback fiveSetbackC = new CliffSetback(0.60, 5.0, 6.0, Math.PI);
+
+        LuranColumn fiveColumnA = new LuranColumn(
+                0.0, 160.0,
+                195.0,
+                24.0, 20.0,
+                3.2,
+                0.30, 0.65,
+                0.20, 0.15,
+                List.of(fiveSetbackA)
+        );
+
+        LuranColumn fiveColumnB = new LuranColumn(
+                -42.0, 170.0,
+                145.0,
+                17.0, 14.0,
+                3.5,
+                0.25, 0.55,
+                0.15, 0.20,
+                List.of()
+        );
+
+        LuranColumn fiveColumnC = new LuranColumn(
+                36.0, 180.0,
+                170.0,
+                19.0, 15.0,
+                2.8,
+                0.35, 0.60,
+                0.25, 0.15,
+                List.of(fiveSetbackC)
+        );
+
+        LuranColumn fiveColumnD = new LuranColumn(
+                16.0, 125.0,
+                120.0,
+                12.0, 14.0,
+                3.0,
+                0.20, 0.50,
+                0.20, 0.15,
+                List.of()
+        );
+
+        LuranColumn fiveColumnE = new LuranColumn(
+                -29.0, 130.0,
+                65.0,
+                13.0, 10.0,
+                3.5,
+                0.20, 0.45,
+                0.10, 0.20,
+                List.of()
+        );
+
+        // formations adding
+        LuranFormation one = new LuranFormation(
+                64.0,
+                60.0,
+                10.0,
+                List.of(oneColumnA, oneColumnB)
+        );
+
+        LuranFormation two = new LuranFormation(
+                64.0,
+                60.0,
+                10.0,
+                List.of(twoColumn)
+        );
+
+        LuranFormation three = new LuranFormation(
+                64.0,
+                60.0,
+                10.0,
+                List.of(threeColumn)
+        );
+
+        LuranFormation four = new LuranFormation(
+                64.0,
+                60.0,
+                10.0,
+                List.of(fourColumnA, fourColumnB)
+        );
+
+        LuranFormation five = new LuranFormation(
+                64.0,
+                60.0,
+                10.0,
+                List.of(
+                        fiveColumnA,
+                        fiveColumnB,
+                        fiveColumnC,
+                        fiveColumnD,
+                        fiveColumnE
+                )
+        );
+
+        this.testFormations = List.of(one, two, three, four, five);
     }
 
 
@@ -107,11 +252,14 @@ public class LuranTerrainProfile implements TerrainProfile {
     @Override
     public double sampleDensity(double x, double y, double z) {
         double baseElevation = params.groundParameters().baseElevation();
+        double density = baseElevation - y;
 
-        double formationDensity = sampleFormationDensity(x, y, z, testFormation);
-        double groundDensity = baseElevation - y;
+        for (LuranFormation formation : testFormations) {
+            double formationDensity = sampleFormationDensity(x, y, z, formation);
+            density = Math.max(density, formationDensity);
+        }
 
-        return Math.max(formationDensity, groundDensity);
+        return density;
     }
 
     private double sampleFormationDensity(
@@ -119,7 +267,7 @@ public class LuranTerrainProfile implements TerrainProfile {
             LuranFormation formation
     ) {
         double baseElevation = formation.baseElevation();
-        double blendHeightRange = formation.blendHeightRange();
+        double blendDecayRate = formation.blendDecayRate;
         double blendStrength = formation.blendStrength();
 
         double maxHeight = 0.0;
@@ -128,8 +276,7 @@ public class LuranTerrainProfile implements TerrainProfile {
         }
 
         double t = Math.clamp((y - baseElevation) / maxHeight, 0.0, 1.0);
-        double v = Math.clamp(1.0 - t / blendHeightRange, 0.0, 1.0);
-        double k = blendStrength * DensityOperations.smoothStep(v);
+        double k = blendStrength * Math.exp(-blendDecayRate * t);
 
         List<LuranColumn> columns = formation.columns();
         double density = sampleColumnDensity(x, y, z, columns.getFirst(), baseElevation);
@@ -169,6 +316,15 @@ public class LuranTerrainProfile implements TerrainProfile {
         double morphologyAmplitude = params.morphologyParameters().amplitude();
         double summitAmplitude = params.summitParameters().amplitude();
 
+        double morphologyReferenceHalfWidth = params.morphologyParameters().referenceHalfWidth();
+        double strataReferenceHalfWidth = params.strataParameters().referenceHalfWidth();
+        double summitReferenceHalfWidth = params.summitParameters().referenceHalfWidth();
+
+        double summitEnvelopeStrength = 12.0;
+        double summitEnvelopeExponent = 3.0;
+        double summitOffsetX = 0.2;
+        double summitOffsetZ = 0.0;
+
         // sampling
         double morphology = morphologyNoise.sample(
                 x * morphologyHorizontalFrequency,
@@ -183,6 +339,24 @@ public class LuranTerrainProfile implements TerrainProfile {
         );
 
         // math
+        double morphologySizeMultiplier = Math.clamp(
+                Math.min(halfWidthX, halfWidthZ) / morphologyReferenceHalfWidth,
+                0.0, 1.0
+        );
+
+        double strataSizeMultiplier = Math.clamp(
+                Math.min(halfWidthX, halfWidthZ) / strataReferenceHalfWidth,
+                0.0, 1.0
+        );
+
+        double s = Math.sqrt(halfWidthX * halfWidthZ);
+        double summitFrequencyMultiplier = Math.min(1.0, summitReferenceHalfWidth / s);
+
+        double ux = (x - centerX) / halfWidthX - summitOffsetX;
+        double uz = (z - centerZ) / halfWidthZ - summitOffsetZ;
+        double ellipticalDistance = Math.hypot(ux, uz);
+        double summitPenalty = summitEnvelopeStrength * Math.pow(ellipticalDistance, summitEnvelopeExponent);
+
         double t = Math.clamp((y - baseElevation) / height, 0.0, 1.0);
         double v = Math.clamp(1.0 - (t / baseWideningRange), 0.0, 1.0);
         double b = 1 + baseWidening * DensityOperations.smoothStep(v);
@@ -208,11 +382,14 @@ public class LuranTerrainProfile implements TerrainProfile {
 
         double horizontalDensity = 1.0 - Math.pow((firstTerm + secondTerm), 1.0 / exponent);
         horizontalDensity = horizontalDensity * Math.min(halfWidthX, halfWidthZ);
-        horizontalDensity += morphology * morphologyAmplitude;
-        horizontalDensity -= erosion * erosionAmplitude;
+        horizontalDensity += morphology * morphologyAmplitude * morphologySizeMultiplier;
+        horizontalDensity -= erosion * erosionAmplitude * strataSizeMultiplier;
         horizontalDensity += setbackDensity;
 
-        double summitHeight = baseElevation + height + summitAmplitude * summitNoise.sample(x, z);
+        double sx = centerX + (x - centerX) * summitFrequencyMultiplier;
+        double sz = centerZ + (z - centerZ) * summitFrequencyMultiplier;
+
+        double summitHeight = baseElevation + height + summitAmplitude * summitNoise.sample(sx, sz) - summitPenalty;
         double verticalDensity = summitHeight - y;
 
         return Math.min(horizontalDensity, verticalDensity);
