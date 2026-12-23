@@ -66,7 +66,7 @@ public class LuranTerrainProfile implements TerrainProfile {
         this.summitNoise = noiseFactory.create2D("luran/summit", noise -> {
             noise.SetNoiseType(FastNoiseLite.NoiseType.OpenSimplex2);
             noise.SetFractalType(FastNoiseLite.FractalType.None);
-            noise.SetFrequency(0.022f);
+            noise.SetFrequency(params.summitParameters().frequency());
         });
 
         // temp
@@ -106,8 +106,10 @@ public class LuranTerrainProfile implements TerrainProfile {
     // ----- terrain sampling ----- //
     @Override
     public double sampleDensity(double x, double y, double z) {
+        double baseElevation = params.groundParameters().baseElevation();
+
         double formationDensity = sampleFormationDensity(x, y, z, testFormation);
-        double groundDensity = 64.0 - y;
+        double groundDensity = baseElevation - y;
 
         return Math.max(formationDensity, groundDensity);
     }
@@ -157,17 +159,27 @@ public class LuranTerrainProfile implements TerrainProfile {
         double summitTaperRange = column.summitTaperRange();
         double summitTaper = column.summitTaper();
 
+        float morphologyHorizontalFrequency = params.morphologyParameters().horizontalFrequency();
+        float morphologyVerticalFrequency = params.morphologyParameters().verticalFrequency();
+        float strataHorizontalFrequency = params.strataParameters().horizontalFrequency();
+        float strataVerticalFrequency = params.strataParameters().verticalFrequency();
+
+        double erosionSharpness = params.strataParameters().erosionSharpness();
+        double erosionAmplitude = params.strataParameters().erosionAmplitude();
+        double morphologyAmplitude = params.morphologyParameters().amplitude();
+        double summitAmplitude = params.summitParameters().amplitude();
+
         // sampling
         double morphology = morphologyNoise.sample(
-                x * 0.045,
-                (y - baseElevation) * 0.012,
-                z * 0.045
+                x * morphologyHorizontalFrequency,
+                (y - baseElevation) * morphologyVerticalFrequency,
+                z * morphologyHorizontalFrequency
         );
 
         double strata = strataNoise.sample(
-                x * 0.004,
-                (y - baseElevation) * 0.085,
-                z * 0.004
+                x * strataHorizontalFrequency,
+                (y - baseElevation) * strataVerticalFrequency,
+                z * strataHorizontalFrequency
         );
 
         // math
@@ -180,7 +192,7 @@ public class LuranTerrainProfile implements TerrainProfile {
         halfWidthX *= m * b;
         halfWidthZ *= m * b;
 
-        double erosion = Math.max(0.0, 1.0 - 3.0 * Math.abs(strata));
+        double erosion = Math.max(0.0, 1.0 - erosionSharpness * Math.abs(strata));
         erosion = erosion * erosion;
 
         double firstTerm = Math.abs((x - centerX) / halfWidthX);
@@ -196,11 +208,11 @@ public class LuranTerrainProfile implements TerrainProfile {
 
         double horizontalDensity = 1.0 - Math.pow((firstTerm + secondTerm), 1.0 / exponent);
         horizontalDensity = horizontalDensity * Math.min(halfWidthX, halfWidthZ);
-        horizontalDensity += morphology * 3.5;
-        horizontalDensity -= 2.0 * erosion;
+        horizontalDensity += morphology * morphologyAmplitude;
+        horizontalDensity -= erosion * erosionAmplitude;
         horizontalDensity += setbackDensity;
 
-        double summitHeight = baseElevation + height + 10.0 * summitNoise.sample(x, z);
+        double summitHeight = baseElevation + height + summitAmplitude * summitNoise.sample(x, z);
         double verticalDensity = summitHeight - y;
 
         return Math.min(horizontalDensity, verticalDensity);
