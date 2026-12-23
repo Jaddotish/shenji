@@ -28,8 +28,6 @@ public class LuranTerrainProfile implements TerrainProfile {
             double exponent,
             double baseWidening,
             double baseWideningRange,
-            double summitTaper,
-            double summitTaperRange,
             List<CliffSetback> setbacks
     ) {}
 
@@ -81,7 +79,6 @@ public class LuranTerrainProfile implements TerrainProfile {
                 18.0, 12.0,
                 3.5,
                 0.35, 0.65,
-                0.20, 0.15,
                 List.of()
         );
 
@@ -91,7 +88,6 @@ public class LuranTerrainProfile implements TerrainProfile {
                 12.0, 10.0,
                 3.5,
                 0.35, 0.65,
-                0.20, 0.15,
                 List.of(oneSetback)
         );
 
@@ -103,8 +99,6 @@ public class LuranTerrainProfile implements TerrainProfile {
                 2.8,
                 0.15,
                 0.45,
-                0.30,
-                0.15,
                 List.of()
         );
 
@@ -119,7 +113,6 @@ public class LuranTerrainProfile implements TerrainProfile {
                 3.2,
                 0.15,
                 0.50,
-                0.15, 0.20,
                 List.of(threeSetbackA, threeSetbackB)
         );
 
@@ -131,8 +124,6 @@ public class LuranTerrainProfile implements TerrainProfile {
                 3.2,
                 0.20,
                 0.50,
-                0.20,
-                0.15,
                 List.of()
         );
 
@@ -143,8 +134,6 @@ public class LuranTerrainProfile implements TerrainProfile {
                 3.5,
                 0.25,
                 0.45,
-                0.10,
-                0.20,
                 List.of()
         );
 
@@ -158,7 +147,6 @@ public class LuranTerrainProfile implements TerrainProfile {
                 24.0, 20.0,
                 3.2,
                 0.30, 0.65,
-                0.20, 0.15,
                 List.of(fiveSetbackA)
         );
 
@@ -168,7 +156,6 @@ public class LuranTerrainProfile implements TerrainProfile {
                 17.0, 14.0,
                 3.5,
                 0.25, 0.55,
-                0.15, 0.20,
                 List.of()
         );
 
@@ -178,7 +165,6 @@ public class LuranTerrainProfile implements TerrainProfile {
                 19.0, 15.0,
                 2.8,
                 0.35, 0.60,
-                0.25, 0.15,
                 List.of(fiveSetbackC)
         );
 
@@ -188,7 +174,6 @@ public class LuranTerrainProfile implements TerrainProfile {
                 12.0, 14.0,
                 3.0,
                 0.20, 0.50,
-                0.20, 0.15,
                 List.of()
         );
 
@@ -198,43 +183,42 @@ public class LuranTerrainProfile implements TerrainProfile {
                 13.0, 10.0,
                 3.5,
                 0.20, 0.45,
-                0.10, 0.20,
                 List.of()
         );
 
         // formations adding
         LuranFormation one = new LuranFormation(
                 64.0,
-                60.0,
-                10.0,
+                40.0,
+                7.0,
                 List.of(oneColumnA, oneColumnB)
         );
 
         LuranFormation two = new LuranFormation(
                 64.0,
-                60.0,
-                10.0,
+                40.0,
+                7.0,
                 List.of(twoColumn)
         );
 
         LuranFormation three = new LuranFormation(
                 64.0,
-                60.0,
-                10.0,
+                40.0,
+                7.0,
                 List.of(threeColumn)
         );
 
         LuranFormation four = new LuranFormation(
                 64.0,
-                60.0,
-                10.0,
+                40.0,
+                7.0,
                 List.of(fourColumnA, fourColumnB)
         );
 
         LuranFormation five = new LuranFormation(
                 64.0,
-                60.0,
-                10.0,
+                40.0,
+                4.0,
                 List.of(
                         fiveColumnA,
                         fiveColumnB,
@@ -251,15 +235,16 @@ public class LuranTerrainProfile implements TerrainProfile {
     // ----- terrain sampling ----- //
     @Override
     public double sampleDensity(double x, double y, double z) {
+        double groundBlendStrength = params.groundParameters().blendStrength();
         double baseElevation = params.groundParameters().baseElevation();
-        double density = baseElevation - y;
+        double groundDensity = baseElevation - y;
+        double formationDensity = Double.NEGATIVE_INFINITY;
 
         for (LuranFormation formation : testFormations) {
-            double formationDensity = sampleFormationDensity(x, y, z, formation);
-            density = Math.max(density, formationDensity);
+            formationDensity = Math.max(formationDensity, sampleFormationDensity(x, y, z, formation));
         }
 
-        return density;
+        return DensityOperations.smoothMax(groundDensity, formationDensity, groundBlendStrength);
     }
 
     private double sampleFormationDensity(
@@ -267,7 +252,7 @@ public class LuranTerrainProfile implements TerrainProfile {
             LuranFormation formation
     ) {
         double baseElevation = formation.baseElevation();
-        double blendDecayRate = formation.blendDecayRate;
+        double blendDecayRate = formation.blendDecayRate();
         double blendStrength = formation.blendStrength();
 
         double maxHeight = 0.0;
@@ -303,8 +288,6 @@ public class LuranTerrainProfile implements TerrainProfile {
 
         double baseWideningRange = column.baseWideningRange();
         double baseWidening = column.baseWidening();
-        double summitTaperRange = column.summitTaperRange();
-        double summitTaper = column.summitTaper();
 
         float morphologyHorizontalFrequency = params.morphologyParameters().horizontalFrequency();
         float morphologyVerticalFrequency = params.morphologyParameters().verticalFrequency();
@@ -319,11 +302,6 @@ public class LuranTerrainProfile implements TerrainProfile {
         double morphologyReferenceHalfWidth = params.morphologyParameters().referenceHalfWidth();
         double strataReferenceHalfWidth = params.strataParameters().referenceHalfWidth();
         double summitReferenceHalfWidth = params.summitParameters().referenceHalfWidth();
-
-        double summitEnvelopeStrength = 12.0;
-        double summitEnvelopeExponent = 3.0;
-        double summitOffsetX = 0.2;
-        double summitOffsetZ = 0.0;
 
         // sampling
         double morphology = morphologyNoise.sample(
@@ -352,19 +330,12 @@ public class LuranTerrainProfile implements TerrainProfile {
         double s = Math.sqrt(halfWidthX * halfWidthZ);
         double summitFrequencyMultiplier = Math.min(1.0, summitReferenceHalfWidth / s);
 
-        double ux = (x - centerX) / halfWidthX - summitOffsetX;
-        double uz = (z - centerZ) / halfWidthZ - summitOffsetZ;
-        double ellipticalDistance = Math.hypot(ux, uz);
-        double summitPenalty = summitEnvelopeStrength * Math.pow(ellipticalDistance, summitEnvelopeExponent);
-
         double t = Math.clamp((y - baseElevation) / height, 0.0, 1.0);
         double v = Math.clamp(1.0 - (t / baseWideningRange), 0.0, 1.0);
         double b = 1 + baseWidening * DensityOperations.smoothStep(v);
-        double u = Math.clamp((t - (1.0 - summitTaperRange)) / summitTaperRange, 0.0, 1.0);
-        double m = 1 - summitTaper * DensityOperations.smoothStep(u);
 
-        halfWidthX *= m * b;
-        halfWidthZ *= m * b;
+        halfWidthX *= b;
+        halfWidthZ *= b;
 
         double erosion = Math.max(0.0, 1.0 - erosionSharpness * Math.abs(strata));
         erosion = erosion * erosion;
@@ -389,7 +360,7 @@ public class LuranTerrainProfile implements TerrainProfile {
         double sx = centerX + (x - centerX) * summitFrequencyMultiplier;
         double sz = centerZ + (z - centerZ) * summitFrequencyMultiplier;
 
-        double summitHeight = baseElevation + height + summitAmplitude * summitNoise.sample(sx, sz) - summitPenalty;
+        double summitHeight = baseElevation + height + summitAmplitude * summitNoise.sample(sx, sz);
         double verticalDensity = summitHeight - y;
 
         return Math.min(horizontalDensity, verticalDensity);

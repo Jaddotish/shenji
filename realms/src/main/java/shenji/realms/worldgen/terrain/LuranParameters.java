@@ -30,7 +30,8 @@ public record LuranParameters(
     ) {}
 
     public record GroundParameters(
-            double baseElevation
+            double baseElevation,
+            double blendStrength
     ) {}
 
     // ----- DEFAULTS ----- //
@@ -57,7 +58,8 @@ public record LuranParameters(
                         15.0
                 ),
                 new GroundParameters(
-                        64.0
+                        64.0,
+                        8.0
                 )
         );
     }
