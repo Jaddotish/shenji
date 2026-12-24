@@ -1,5 +1,6 @@
 package shenji.realms.worldgen.terrain.luran;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.SplittableRandom;
 
@@ -18,22 +19,34 @@ public class LuranFormationGenerator {
     ) {
         SplittableRandom random = new SplittableRandom(seed);
 
-        LuranColumn primaryColumn = generateColumn(centerX, centerZ, random);
-        double primaryA = primaryColumn.halfWidthX();
-        double primaryB = primaryColumn.halfWidthZ();
-        double primaryRadius = Math.sqrt(primaryA * primaryB);
+        int columnCount = random.nextInt(
+                params.formationGenerationParameters().minColumnCount(),
+                params.formationGenerationParameters().maxColumnCount() + 1
+        );
 
-        LuranColumn secondaryColumn = generateSecondaryColumn(primaryColumn, random);
-        double secondaryA = secondaryColumn.halfWidthX();
-        double secondaryB = secondaryColumn.halfWidthZ();
-        double secondaryRadius = Math.sqrt(secondaryA * secondaryB);
+        List<LuranColumn> columns = new ArrayList<>();
 
-        double radius = Math.max(primaryRadius, secondaryRadius);
+        columns.add(generateRootColumn(centerX, centerZ, random)); // primary
+        for (int i = 1; i < columnCount; i++) {
+            LuranColumn parent = columns.get(random.nextInt(columns.size()));
+
+            columns.add(generateChildColumn(parent, random));
+        }
+
+        double maxRSquared = Double.NEGATIVE_INFINITY;
+        for (int i = 0; i < columnCount; i++) {
+            LuranColumn column = columns.get(i);
+            double rSquared = column.halfWidthX() * column.halfWidthZ();
+
+            maxRSquared = Math.max(maxRSquared, rSquared);
+        }
+
+        double maxCharacteristicRadius = Math.sqrt(maxRSquared);
 
         double blendDecayRate = params.formationGenerationParameters().blendDecayRate();
-        double blendStrength = params.formationGenerationParameters().blendFactor() * radius;
+        double blendStrength = params.formationGenerationParameters().blendFactor() * maxCharacteristicRadius;
 
-        return new LuranFormation(baseElevation, blendStrength, blendDecayRate, List.of(primaryColumn, secondaryColumn), radius);
+        return new LuranFormation(baseElevation, blendStrength, blendDecayRate, columns, maxCharacteristicRadius);
     }
 
     private double directionalRadius(double halfWidthX, double halfWidthZ, double exponent, double angle) {
@@ -48,7 +61,7 @@ public class LuranFormationGenerator {
         return Math.pow(firstTerm + secondTerm, -1.0 / exponent);
     }
 
-    private LuranColumn generateColumn(double centerX, double centerZ, SplittableRandom random) {
+    private LuranColumn generateRootColumn(double centerX, double centerZ, SplittableRandom random) {
         double height = random.nextDouble(
                 params.columnGenerationParameters().minHeight(),
                 params.columnGenerationParameters().maxHeight()
@@ -96,18 +109,18 @@ public class LuranFormationGenerator {
         );
     }
 
-    private LuranColumn generateSecondaryColumn(LuranColumn parent, SplittableRandom random) {
+    private LuranColumn generateChildColumn(LuranColumn parent, SplittableRandom random) {
         double relativeHeight = random.nextDouble(
-                params.secondaryColumnGenerationParameters().minHeightMultiplier(),
-                params.secondaryColumnGenerationParameters().maxHeightMultiplier()
+                params.childColumnGenerationParameters().minHeightMultiplier(),
+                params.childColumnGenerationParameters().maxHeightMultiplier()
         );
         double horizontalSize = random.nextDouble(
-                params.secondaryColumnGenerationParameters().minWidthMultiplier(),
-                params.secondaryColumnGenerationParameters().maxWidthMultiplier()
+                params.childColumnGenerationParameters().minWidthMultiplier(),
+                params.childColumnGenerationParameters().maxWidthMultiplier()
         );
         double separationFactor = random.nextDouble(
-                params.secondaryColumnGenerationParameters().minSeparationFactor(),
-                params.secondaryColumnGenerationParameters().maxSeparationFactor()
+                params.childColumnGenerationParameters().minSeparationFactor(),
+                params.childColumnGenerationParameters().maxSeparationFactor()
         );
         double angle = random.nextDouble(0.0, 2.0 * Math.PI);
 

@@ -55,8 +55,8 @@ public class LuranTerrainProfile implements TerrainProfile {
         SplittableRandom random = new SplittableRandom(42L);
 
         List<LuranFormation> formations = new ArrayList<>();
-        for (double i = 0.0; i < 700.0; i += 100.0) {
-            for (double j = 0.0; j < 700.0; j += 100.0) {
+        for (double i = 0.0; i < 1400.0; i += 200.0) {
+            for (double j = 0.0; j < 1400.0; j += 200.0) {
                 formations.add(
                         generator.generateFormation(
                                 i, j,
@@ -75,13 +75,14 @@ public class LuranTerrainProfile implements TerrainProfile {
     public double sampleDensity(double x, double y, double z) {
         double groundBlendFactor = params.groundParameters().blendFactor();
         double baseElevation = params.groundParameters().baseElevation();
+        double maxBlendStrength = params.groundParameters().maxBlendStrength();
         double groundDensity = baseElevation - y;
         double density = groundDensity;
 
         for (LuranFormation formation : testFormations) {
             double formationDensity = sampleFormationDensity(x, y, z, formation);
 
-            double blendingStrength = groundBlendFactor * formation.characteristicRadius();
+            double blendingStrength = Math.min(groundBlendFactor * formation.characteristicRadius(), maxBlendStrength);
             density = Math.max(
                     DensityOperations.smoothMax(groundDensity, formationDensity, blendingStrength),
                     density

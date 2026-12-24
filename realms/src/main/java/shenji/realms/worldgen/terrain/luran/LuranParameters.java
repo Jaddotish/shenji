@@ -3,7 +3,7 @@ package shenji.realms.worldgen.terrain.luran;
 public record LuranParameters(
         FormationGenerationParameters formationGenerationParameters,
         ColumnGenerationParameters columnGenerationParameters,
-        SecondaryColumnGenerationParameters secondaryColumnGenerationParameters,
+        ChildColumnGenerationParameters childColumnGenerationParameters,
         MorphologyParameters morphologyParameters,
         StrataParameters strataParameters,
         SummitParameters summitParameters,
@@ -12,7 +12,9 @@ public record LuranParameters(
 
     public record FormationGenerationParameters(
             double blendFactor,
-            double blendDecayRate
+            double blendDecayRate,
+            int minColumnCount, // at least 1
+            int maxColumnCount
     ) {}
 
     public record ColumnGenerationParameters(
@@ -30,7 +32,7 @@ public record LuranParameters(
             double maxBaseWideningRange
     ) {}
 
-    public record SecondaryColumnGenerationParameters(
+    public record ChildColumnGenerationParameters(
             double minHeightMultiplier,
             double maxHeightMultiplier,
             double minWidthMultiplier,
@@ -63,7 +65,8 @@ public record LuranParameters(
 
     public record GroundParameters(
             double baseElevation,
-            double blendFactor
+            double blendFactor,
+            double maxBlendStrength
     ) {}
 
     // ----- DEFAULTS ----- //
@@ -72,7 +75,9 @@ public record LuranParameters(
         return new LuranParameters(
                 new FormationGenerationParameters(
                         3.0,
-                        5.0
+                        5.0,
+                        1,
+                        6
                 ),
                 new ColumnGenerationParameters(
                         70.0, 210.0,
@@ -82,7 +87,7 @@ public record LuranParameters(
                         0.10, 0.35,
                         0.35, 0.65
                 ),
-                new SecondaryColumnGenerationParameters(
+                new ChildColumnGenerationParameters(
                         0.45, 1.10,
                         0.45, 0.95,
                         0.85, 1.25
@@ -108,7 +113,8 @@ public record LuranParameters(
                 ),
                 new GroundParameters(
                         64.0,
-                        0.5
+                        0.5,
+                        4.0
                 )
         );
     }
