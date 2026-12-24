@@ -1,4 +1,4 @@
-package shenji.realms.worldgen.terrain;
+package shenji.realms.worldgen.terrain.old;
 
 public record OldLuranParameters(
         EnvelopeParameters envelope,

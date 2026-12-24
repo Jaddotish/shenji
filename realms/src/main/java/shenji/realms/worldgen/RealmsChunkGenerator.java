@@ -25,6 +25,8 @@ import org.jspecify.annotations.Nullable;
 import shenji.realms.worldgen.noise.NoiseFactory;
 import shenji.realms.worldgen.noise.SeedContext;
 import shenji.realms.worldgen.terrain.*;
+import shenji.realms.worldgen.terrain.luran.LuranParameters;
+import shenji.realms.worldgen.terrain.luran.LuranTerrainProfile;
 import shenji.realms.worldgen.terrain.sampling.ChunkDensityCache;
 import shenji.realms.worldgen.terrain.sampling.ChunkDensityGrid;
 

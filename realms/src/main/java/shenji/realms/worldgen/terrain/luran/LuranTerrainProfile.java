@@ -1,42 +1,17 @@
-package shenji.realms.worldgen.terrain;
+package shenji.realms.worldgen.terrain.luran;
 
 import shenji.realms.internal.fastnoiselite.FastNoiseLite;
 import shenji.realms.worldgen.noise.NoiseFactory;
 import shenji.realms.worldgen.noise.NoiseSampler2D;
 import shenji.realms.worldgen.noise.NoiseSampler3D;
+import shenji.realms.worldgen.terrain.TerrainProfile;
 import shenji.realms.worldgen.terrain.util.DensityOperations;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.SplittableRandom;
 
 public class LuranTerrainProfile implements TerrainProfile {
-
-    // ----- data models ----- //
-    private record CliffSetback(
-            double elevation,
-            double depth,
-            double transitionHeight,
-            double angle
-    ) {}
-
-    private record LuranColumn(
-            double centerX,
-            double centerZ,
-            double height,
-            double halfWidthX,
-            double halfWidthZ,
-            double exponent,
-            double baseWidening,
-            double baseWideningRange,
-            List<CliffSetback> setbacks
-    ) {}
-
-    private record LuranFormation(
-            double baseElevation,
-            double blendStrength,
-            double blendDecayRate,
-            List<LuranColumn> columns
-    ) {}
 
     // ----- fields ----- //
     private final LuranParameters params;
@@ -44,6 +19,8 @@ public class LuranTerrainProfile implements TerrainProfile {
     private final NoiseSampler3D morphologyNoise;
     private final NoiseSampler3D strataNoise;
     private final NoiseSampler2D summitNoise;
+
+
 
     // temp
     private final List<LuranFormation> testFormations;
@@ -68,183 +45,50 @@ public class LuranTerrainProfile implements TerrainProfile {
             noise.SetFrequency(params.summitParameters().frequency());
         });
 
-        // ------------------ TEMP
-
-        // one
-        CliffSetback oneSetback = new CliffSetback(0.55, 7.0, 8.0, Math.PI / 2.0);
-
-        LuranColumn oneColumnA = new LuranColumn(
-                0.0, 0.0,
-                180.0,
-                18.0, 12.0,
-                3.5,
-                0.35, 0.65,
-                List.of()
-        );
-
-        LuranColumn oneColumnB = new LuranColumn(
-                34.0, 4.0,
-                145.0,
-                12.0, 10.0,
-                3.5,
-                0.35, 0.65,
-                List.of(oneSetback)
-        );
-
-        // two
-        LuranColumn twoColumn = new LuranColumn(
-                -120.0, 0.0,
-                165.0,
-                8.0, 7.0,
-                2.8,
-                0.15,
-                0.45,
-                List.of()
-        );
-
-        // three
-        CliffSetback threeSetbackA = new CliffSetback(0.35, 7.0, 8.0, Math.PI / 3.0);
-        CliffSetback threeSetbackB = new CliffSetback(0.70, 5.0, 6.0, Math.PI);
-
-        LuranColumn threeColumn = new LuranColumn(
-                0.0, -140.0,
-                160.0,
-                34.0, 25.0,
-                3.2,
-                0.15,
-                0.50,
-                List.of(threeSetbackA, threeSetbackB)
-        );
-
-        // four
-        LuranColumn fourColumnA = new LuranColumn(
-                140.0, 0.0,
-                185.0,
-                23.0, 17.0,
-                3.2,
-                0.20,
-                0.50,
-                List.of()
-        );
-
-        LuranColumn fourColumnB = new LuranColumn(
-                170.0, 8.0,
-                75.0,
-                13.0, 11.0,
-                3.5,
-                0.25,
-                0.45,
-                List.of()
-        );
-
-        // five
-        CliffSetback fiveSetbackA = new CliffSetback(0.45, 6.0, 8.0, Math.PI / 3.0);
-        CliffSetback fiveSetbackC = new CliffSetback(0.60, 5.0, 6.0, Math.PI);
-
-        LuranColumn fiveColumnA = new LuranColumn(
-                0.0, 160.0,
-                195.0,
-                24.0, 20.0,
-                3.2,
-                0.30, 0.65,
-                List.of(fiveSetbackA)
-        );
-
-        LuranColumn fiveColumnB = new LuranColumn(
-                -42.0, 170.0,
-                145.0,
-                17.0, 14.0,
-                3.5,
-                0.25, 0.55,
-                List.of()
-        );
-
-        LuranColumn fiveColumnC = new LuranColumn(
-                36.0, 180.0,
-                170.0,
-                19.0, 15.0,
-                2.8,
-                0.35, 0.60,
-                List.of(fiveSetbackC)
-        );
-
-        LuranColumn fiveColumnD = new LuranColumn(
-                16.0, 125.0,
-                120.0,
-                12.0, 14.0,
-                3.0,
-                0.20, 0.50,
-                List.of()
-        );
-
-        LuranColumn fiveColumnE = new LuranColumn(
-                -29.0, 130.0,
-                65.0,
-                13.0, 10.0,
-                3.5,
-                0.20, 0.45,
-                List.of()
-        );
-
-        // formations adding
-        LuranFormation one = new LuranFormation(
-                64.0,
-                40.0,
-                7.0,
-                List.of(oneColumnA, oneColumnB)
-        );
-
-        LuranFormation two = new LuranFormation(
-                64.0,
-                40.0,
-                7.0,
-                List.of(twoColumn)
-        );
-
-        LuranFormation three = new LuranFormation(
-                64.0,
-                40.0,
-                7.0,
-                List.of(threeColumn)
-        );
-
-        LuranFormation four = new LuranFormation(
-                64.0,
-                40.0,
-                7.0,
-                List.of(fourColumnA, fourColumnB)
-        );
-
-        LuranFormation five = new LuranFormation(
-                64.0,
-                40.0,
-                4.0,
-                List.of(
-                        fiveColumnA,
-                        fiveColumnB,
-                        fiveColumnC,
-                        fiveColumnD,
-                        fiveColumnE
-                )
-        );
-
-        this.testFormations = List.of(one, two, three, four, five);
+        this.testFormations = generateTestFormations();
     }
 
+    // temp
+    private List<LuranFormation> generateTestFormations() {
+        LuranFormationGenerator generator = new LuranFormationGenerator(params);
+
+        SplittableRandom random = new SplittableRandom(42L);
+
+        List<LuranFormation> formations = new ArrayList<>();
+        for (double i = 0.0; i < 700.0; i += 100.0) {
+            for (double j = 0.0; j < 700.0; j += 100.0) {
+                formations.add(
+                        generator.generateFormation(
+                                i, j,
+                                params.groundParameters().baseElevation(),
+                                random.nextLong()
+                        )
+                );
+            }
+        }
+
+        return formations;
+    }
 
     // ----- terrain sampling ----- //
     @Override
     public double sampleDensity(double x, double y, double z) {
-        double groundBlendStrength = params.groundParameters().blendStrength();
+        double groundBlendFactor = params.groundParameters().blendFactor();
         double baseElevation = params.groundParameters().baseElevation();
         double groundDensity = baseElevation - y;
-        double formationDensity = Double.NEGATIVE_INFINITY;
+        double density = groundDensity;
 
         for (LuranFormation formation : testFormations) {
-            formationDensity = Math.max(formationDensity, sampleFormationDensity(x, y, z, formation));
+            double formationDensity = sampleFormationDensity(x, y, z, formation);
+
+            double blendingStrength = groundBlendFactor * formation.characteristicRadius();
+            density = Math.max(
+                    DensityOperations.smoothMax(groundDensity, formationDensity, blendingStrength),
+                    density
+            );
         }
 
-        return DensityOperations.smoothMax(groundDensity, formationDensity, groundBlendStrength);
+        return density;
     }
 
     private double sampleFormationDensity(

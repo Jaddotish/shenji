@@ -1,11 +1,27 @@
-package shenji.realms.worldgen.terrain;
+package shenji.realms.worldgen.terrain.luran;
 
 public record LuranParameters(
-    MorphologyParameters morphologyParameters,
-    StrataParameters strataParameters,
-    SummitParameters summitParameters,
-    GroundParameters groundParameters
+        ColumnGenerationParameters columnGenerationParameters,
+        MorphologyParameters morphologyParameters,
+        StrataParameters strataParameters,
+        SummitParameters summitParameters,
+        GroundParameters groundParameters
 ) {
+
+    public record ColumnGenerationParameters(
+            double minHeight,
+            double maxHeight,
+            double minSlenderness,
+            double maxSlenderness,
+            double minAspectRatio,
+            double maxAspectRatio,
+            double minExponent,
+            double maxExponent,
+            double minBaseWidening,
+            double maxBaseWidening,
+            double minBaseWideningRange,
+            double maxBaseWideningRange
+    ) {}
 
     public record MorphologyParameters(
             float horizontalFrequency,
@@ -31,13 +47,21 @@ public record LuranParameters(
 
     public record GroundParameters(
             double baseElevation,
-            double blendStrength
+            double blendFactor
     ) {}
 
     // ----- DEFAULTS ----- //
 
     public static LuranParameters defaults() {
         return new LuranParameters(
+                new ColumnGenerationParameters(
+                        70.0, 210.0,
+                        3.0, 12.0,
+                        1.0, 1.8,
+                        2.5, 4.0,
+                        0.10, 0.35,
+                        0.35, 0.65
+                ),
                 new MorphologyParameters(
                         0.045f,
                         0.012f,
@@ -59,7 +83,7 @@ public record LuranParameters(
                 ),
                 new GroundParameters(
                         64.0,
-                        8.0
+                        0.5
                 )
         );
     }

@@ -35,15 +35,14 @@ dependencies {
     chunkRuntime "maven.modrinth:schunks:${seamlesschunks_version}"
     chunkRuntime "maven.modrinth:architectury-api:${architectury_version}"
     chunkRuntime "maven.modrinth:yacl:${yacl_version}"
-    // Temporarily disabled: Distant Horizons 3.3.4 queries Chunky before it is ready at spawn.
-    // chunkRuntime "maven.modrinth:chunky:${chunky_version}"
+
     lightingRuntime "maven.modrinth:scalablelux:${scalablelux_version}"
     shaderRuntime "maven.modrinth:iris:${iris_version}"
     shaderRuntime "maven.modrinth:sodium:${sodium_version}"
 
     def caffeine = "com.github.ben-manes.caffeine:caffeine:${caffeine_version}"
     implementation caffeine
-    // Loom bundles Caffeine and its license files. Its transitive dependencies are annotations.
+
     include caffeine
 }
 

@@ -1,4 +1,4 @@
-package shenji.realms.worldgen.terrain;
+package shenji.realms.worldgen.terrain.old;
 
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.github.benmanes.caffeine.cache.LoadingCache;
@@ -6,6 +6,9 @@ import shenji.realms.internal.fastnoiselite.FastNoiseLite;
 import shenji.realms.worldgen.noise.*;
 import shenji.realms.worldgen.noise.util.DomainWarp;
 import shenji.realms.worldgen.noise.util.Hashing;
+import shenji.realms.worldgen.terrain.TerrainProfile;
+import shenji.realms.worldgen.terrain.TerrainVolume;
+import shenji.realms.worldgen.terrain.VolumeClassification;
 import shenji.realms.worldgen.terrain.util.DensityOperations;
 
 import java.util.ArrayList;
