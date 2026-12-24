@@ -1,12 +1,19 @@
 package shenji.realms.worldgen.terrain.luran;
 
 public record LuranParameters(
+        FormationGenerationParameters formationGenerationParameters,
         ColumnGenerationParameters columnGenerationParameters,
+        SecondaryColumnGenerationParameters secondaryColumnGenerationParameters,
         MorphologyParameters morphologyParameters,
         StrataParameters strataParameters,
         SummitParameters summitParameters,
         GroundParameters groundParameters
 ) {
+
+    public record FormationGenerationParameters(
+            double blendFactor,
+            double blendDecayRate
+    ) {}
 
     public record ColumnGenerationParameters(
             double minHeight,
@@ -21,6 +28,15 @@ public record LuranParameters(
             double maxBaseWidening,
             double minBaseWideningRange,
             double maxBaseWideningRange
+    ) {}
+
+    public record SecondaryColumnGenerationParameters(
+            double minHeightMultiplier,
+            double maxHeightMultiplier,
+            double minWidthMultiplier,
+            double maxWidthMultiplier,
+            double minSeparationFactor,
+            double maxSeparationFactor
     ) {}
 
     public record MorphologyParameters(
@@ -54,6 +70,10 @@ public record LuranParameters(
 
     public static LuranParameters defaults() {
         return new LuranParameters(
+                new FormationGenerationParameters(
+                        3.0,
+                        5.0
+                ),
                 new ColumnGenerationParameters(
                         70.0, 210.0,
                         3.0, 12.0,
@@ -61,6 +81,11 @@ public record LuranParameters(
                         2.5, 4.0,
                         0.10, 0.35,
                         0.35, 0.65
+                ),
+                new SecondaryColumnGenerationParameters(
+                        0.45, 1.10,
+                        0.45, 0.95,
+                        0.85, 1.25
                 ),
                 new MorphologyParameters(
                         0.045f,

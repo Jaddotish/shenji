@@ -11,6 +11,42 @@ public class LuranFormationGenerator {
         this.params = params;
     }
 
+    public LuranFormation generateFormation(
+            double centerX, double centerZ,
+            double baseElevation,
+            long seed
+    ) {
+        SplittableRandom random = new SplittableRandom(seed);
+
+        LuranColumn primaryColumn = generateColumn(centerX, centerZ, random);
+        double primaryA = primaryColumn.halfWidthX();
+        double primaryB = primaryColumn.halfWidthZ();
+        double primaryRadius = Math.sqrt(primaryA * primaryB);
+
+        LuranColumn secondaryColumn = generateSecondaryColumn(primaryColumn, random);
+        double secondaryA = secondaryColumn.halfWidthX();
+        double secondaryB = secondaryColumn.halfWidthZ();
+        double secondaryRadius = Math.sqrt(secondaryA * secondaryB);
+
+        double radius = Math.max(primaryRadius, secondaryRadius);
+
+        double blendDecayRate = params.formationGenerationParameters().blendDecayRate();
+        double blendStrength = params.formationGenerationParameters().blendFactor() * radius;
+
+        return new LuranFormation(baseElevation, blendStrength, blendDecayRate, List.of(primaryColumn, secondaryColumn), radius);
+    }
+
+    private double directionalRadius(double halfWidthX, double halfWidthZ, double exponent, double angle) {
+        double firstTerm = Math.cos(angle) / halfWidthX;
+        firstTerm = Math.abs(firstTerm);
+        firstTerm = Math.pow(firstTerm, exponent);
+
+        double secondTerm = Math.sin(angle) / halfWidthZ;
+        secondTerm = Math.abs(secondTerm);
+        secondTerm = Math.pow(secondTerm,exponent);
+
+        return Math.pow(firstTerm + secondTerm, -1.0 / exponent);
+    }
 
     private LuranColumn generateColumn(double centerX, double centerZ, SplittableRandom random) {
         double height = random.nextDouble(
@@ -49,28 +85,81 @@ public class LuranFormationGenerator {
         );
 
         return new LuranColumn(
-            centerX, centerZ,
-            height,
-            halfWidthX,
-            halfWidthZ,
-            exponent,
-            baseWidening,
-            baseWideningRange,
-            List.of()
+                centerX, centerZ,
+                height,
+                halfWidthX,
+                halfWidthZ,
+                exponent,
+                baseWidening,
+                baseWideningRange,
+                List.of()
         );
     }
 
-    public LuranFormation generateFormation(
-            double centerX, double centerZ,
-            double baseElevation,
-            long seed
-    ) {
-        SplittableRandom random = new SplittableRandom(seed);
+    private LuranColumn generateSecondaryColumn(LuranColumn parent, SplittableRandom random) {
+        double relativeHeight = random.nextDouble(
+                params.secondaryColumnGenerationParameters().minHeightMultiplier(),
+                params.secondaryColumnGenerationParameters().maxHeightMultiplier()
+        );
+        double horizontalSize = random.nextDouble(
+                params.secondaryColumnGenerationParameters().minWidthMultiplier(),
+                params.secondaryColumnGenerationParameters().maxWidthMultiplier()
+        );
+        double separationFactor = random.nextDouble(
+                params.secondaryColumnGenerationParameters().minSeparationFactor(),
+                params.secondaryColumnGenerationParameters().maxSeparationFactor()
+        );
+        double angle = random.nextDouble(0.0, 2.0 * Math.PI);
 
-        LuranColumn column = generateColumn(centerX, centerZ, random);
-        double a = column.halfWidthX();
-        double b = column.halfWidthZ();
-        double radius = Math.sqrt(a * b);
-        return new LuranFormation(baseElevation, 60.0, 5.0, List.of(column), radius);
+        double childAspectRatio = random.nextDouble(
+                params.columnGenerationParameters().minAspectRatio(),
+                params.columnGenerationParameters().maxAspectRatio()
+        );
+        double childExponent = random.nextDouble(
+                params.columnGenerationParameters().minExponent(),
+                params.columnGenerationParameters().maxExponent()
+        );
+        double childBaseWidening = random.nextDouble(
+                params.columnGenerationParameters().minBaseWidening(),
+                params.columnGenerationParameters().maxBaseWidening()
+        );
+        double childBaseWideningRange= random.nextDouble(
+                params.columnGenerationParameters().minBaseWideningRange(),
+                params.columnGenerationParameters().maxBaseWideningRange()
+        );
+
+        double childHeight = parent.height() * relativeHeight;
+
+        double parentRadius = Math.sqrt(parent.halfWidthX() * parent.halfWidthZ());
+        double childRadius = parentRadius * horizontalSize;
+
+        double childHalfWidthX = childRadius * Math.sqrt(childAspectRatio);
+        double childHalfWidthZ = childRadius / Math.sqrt(childAspectRatio);
+
+        if (random.nextBoolean()) {
+            double tmp = childHalfWidthX;
+            childHalfWidthX = childHalfWidthZ;
+            childHalfWidthZ = tmp;
+        }
+
+        double parentRadialExtent = directionalRadius(parent.halfWidthX(), parent.halfWidthZ(), parent.exponent(), angle);
+        double childRadialExtent = directionalRadius(childHalfWidthX, childHalfWidthZ, childExponent, angle);
+
+        double distance = separationFactor * (parentRadialExtent + childRadialExtent);
+
+        double childCenterX = parent.centerX() + distance * Math.cos(angle);
+        double childCenterZ = parent.centerZ() + distance * Math.sin(angle);
+
+        return new LuranColumn(
+                childCenterX,
+                childCenterZ,
+                childHeight,
+                childHalfWidthX,
+                childHalfWidthZ,
+                childExponent,
+                childBaseWidening,
+                childBaseWideningRange,
+                List.of()
+        );
     }
 }
