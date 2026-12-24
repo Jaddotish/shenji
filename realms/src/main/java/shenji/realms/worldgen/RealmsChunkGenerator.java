@@ -22,6 +22,7 @@ import net.minecraft.world.level.levelgen.blending.Blender;
 import net.minecraft.world.level.levelgen.densityfunction.SamplerContext;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplateManager;
 import org.jspecify.annotations.Nullable;
+import shenji.realms.worldgen.benchmark.TerrainBenchmark;
 import shenji.realms.worldgen.noise.NoiseFactory;
 import shenji.realms.worldgen.noise.SeedContext;
 import shenji.realms.worldgen.terrain.*;
@@ -223,7 +224,9 @@ public class RealmsChunkGenerator extends ChunkGenerator {
                 key -> {
                     SeedContext seedContext = new SeedContext(key);
                     NoiseFactory noiseFactory = new NoiseFactory(seedContext);
-                    return new LuranTerrainProfile(noiseFactory, LuranParameters.defaults());
+                    TerrainProfile profile = new LuranTerrainProfile(noiseFactory, LuranParameters.defaults());
+                    TerrainBenchmark.run(profile, MIN_Y, GEN_DEPTH, 2, 3, 5);
+                    return profile;
                 }
             );
     }

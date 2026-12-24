@@ -46,7 +46,9 @@ public class LuranFormationGenerator {
         double blendDecayRate = params.formationGenerationParameters().blendDecayRate();
         double blendStrength = params.formationGenerationParameters().blendFactor() * maxCharacteristicRadius;
 
-        return new LuranFormation(baseElevation, blendStrength, blendDecayRate, columns, maxCharacteristicRadius);
+        FormationBounds bounds = calculateBounds(columns);
+
+        return new LuranFormation(baseElevation, blendStrength, blendDecayRate, columns, maxCharacteristicRadius, bounds);
     }
 
     private double directionalRadius(double halfWidthX, double halfWidthZ, double exponent, double angle) {
@@ -174,5 +176,38 @@ public class LuranFormationGenerator {
                 childBaseWideningRange,
                 List.of()
         );
+    }
+
+    private FormationBounds calculateBounds(List<LuranColumn> columns) {
+        double minX = Double.POSITIVE_INFINITY;
+        double maxX = Double.NEGATIVE_INFINITY;
+        double minZ = Double.POSITIVE_INFINITY;
+        double maxZ = Double.NEGATIVE_INFINITY;
+
+        double minDensitySlope = 1.0;
+        double maxColumnDensityOffset = 0.0;
+
+        double morphologyAmplitude = params.morphologyParameters().amplitude();
+
+        for (LuranColumn column : columns) {
+            double aMax = column.halfWidthX() * (1.0 + column.baseWidening());
+            double bMax = column.halfWidthZ() * (1.0 + column.baseWidening());
+
+            minX = Math.min(minX, column.centerX() - aMax);
+            maxX = Math.max(maxX, column.centerX() + aMax);
+            minZ = Math.min(minZ, column.centerZ() - bMax);
+            maxZ = Math.max(maxZ, column.centerZ() + bMax);
+
+            double densitySlope = Math.min(column.halfWidthX(), column.halfWidthZ()) / Math.max(column.halfWidthX(), column.halfWidthZ());
+            minDensitySlope = Math.min(minDensitySlope, densitySlope);
+
+            double columnDensityOffset = morphologyAmplitude;
+            for (CliffSetback setback : column.setbacks()) {
+                columnDensityOffset += Math.max(0.0, setback.depth());
+            }
+            maxColumnDensityOffset = Math.max(maxColumnDensityOffset, columnDensityOffset);
+        }
+
+        return new FormationBounds(minX, maxX, minZ, maxZ, minDensitySlope, maxColumnDensityOffset);
     }
 }

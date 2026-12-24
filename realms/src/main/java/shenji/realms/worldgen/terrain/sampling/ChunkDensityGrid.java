@@ -68,11 +68,6 @@ public class ChunkDensityGrid {
         }
     }
 
-    private static int index(int ix, int iy, int iz) {
-        // flattened array, x: 0-4, z: 0-4, y: 0-256 (inclusive, assuming height 1024)
-        return ((ix) + (HORIZONTAL_SAMPLES * iz) + (HORIZONTAL_SAMPLES * HORIZONTAL_SAMPLES * iy));
-    }
-
     public double sampleDensity(int worldX, int worldY, int worldZ) {
         int localX = worldX - originX;
         int localZ = worldZ - originZ;
@@ -101,6 +96,19 @@ public class ChunkDensityGrid {
     public VolumeClassification getSectionClassification(int worldY) {
         int sectionIndex = (worldY - minY) / SECTION_HEIGHT;
         return sectionClassifications[sectionIndex];
+    }
+
+    public double checksum() {
+        double result = 0.0;
+        for (double sample : samples) {
+            result += sample;
+        }
+        return result;
+    }
+
+    private static int index(int ix, int iy, int iz) {
+        // flattened array, x: 0-4, z: 0-4, y: 0-256 (inclusive, assuming height 1024)
+        return ((ix) + (HORIZONTAL_SAMPLES * iz) + (HORIZONTAL_SAMPLES * HORIZONTAL_SAMPLES * iy));
     }
 
 }

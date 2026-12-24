@@ -7,5 +7,6 @@ public record LuranFormation(
         double blendStrength,
         double blendDecayRate,
         List<LuranColumn> columns,
-        double characteristicRadius
+        double characteristicRadius,
+        FormationBounds bounds
 ) {}

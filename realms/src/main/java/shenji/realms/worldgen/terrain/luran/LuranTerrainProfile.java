@@ -80,9 +80,25 @@ public class LuranTerrainProfile implements TerrainProfile {
         double density = groundDensity;
 
         for (LuranFormation formation : testFormations) {
-            double formationDensity = sampleFormationDensity(x, y, z, formation);
+            FormationBounds bounds = formation.bounds();
+            double distance = bounds.distanceOutside(x, z);
 
             double blendingStrength = Math.min(groundBlendFactor * formation.characteristicRadius(), maxBlendStrength);
+
+            if (distance > 0.0) {
+                double s = bounds.minDensitySlope();
+                double M = bounds.maxColumnDensityOffset();
+                double N = formation.columns().size();
+                double k = formation.blendStrength();
+
+                double formationDensityUpperBound = -distance * s + M + ((N - 1.0) * k) / 4.0;
+                double blendedUpperBound = DensityOperations.smoothMax(groundDensity, formationDensityUpperBound, blendingStrength);
+
+                if (blendedUpperBound <= density) continue;
+            }
+
+            double formationDensity = sampleFormationDensity(x, y, z, formation);
+
             density = Math.max(
                     DensityOperations.smoothMax(groundDensity, formationDensity, blendingStrength),
                     density
