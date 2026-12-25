@@ -5,6 +5,8 @@ import shenji.realms.worldgen.noise.NoiseFactory;
 import shenji.realms.worldgen.noise.NoiseSampler2D;
 import shenji.realms.worldgen.noise.NoiseSampler3D;
 import shenji.realms.worldgen.terrain.TerrainProfile;
+import shenji.realms.worldgen.terrain.TerrainVolume;
+import shenji.realms.worldgen.terrain.VolumeClassification;
 import shenji.realms.worldgen.terrain.util.DensityOperations;
 
 import java.util.ArrayList;
@@ -20,7 +22,7 @@ public class LuranTerrainProfile implements TerrainProfile {
     private final NoiseSampler3D strataNoise;
     private final NoiseSampler2D summitNoise;
 
-
+    private final double maxTerrainElevation;
 
     // temp
     private final List<LuranFormation> testFormations;
@@ -28,6 +30,8 @@ public class LuranTerrainProfile implements TerrainProfile {
     // ----- constructor ----- //
     public LuranTerrainProfile(NoiseFactory noiseFactory, LuranParameters params) {
         this.params = params;
+        this.testFormations = generateTestFormations();
+        this.maxTerrainElevation = calculateMaxTerrainElevation();
 
         this.morphologyNoise = noiseFactory.create3D("luran/morphology", noise -> {
             noise.SetNoiseType(FastNoiseLite.NoiseType.OpenSimplex2);
@@ -45,7 +49,6 @@ public class LuranTerrainProfile implements TerrainProfile {
             noise.SetFrequency(params.summitParameters().frequency());
         });
 
-        this.testFormations = generateTestFormations();
     }
 
     // temp
@@ -68,6 +71,51 @@ public class LuranTerrainProfile implements TerrainProfile {
         }
 
         return formations;
+    }
+
+    // ----- volume classification ----- //
+    @Override
+    public VolumeClassification classifyVolume(TerrainVolume volume) {
+        double groundBaseElevation = params.groundParameters().baseElevation();
+
+        if (volume.maxY() < groundBaseElevation) {
+            return VolumeClassification.SOLID;
+        } else if (volume.minY() > maxTerrainElevation) {
+            return VolumeClassification.EMPTY;
+        } else {
+            return VolumeClassification.UNKNOWN;
+        }
+    }
+
+    private double calculateMaxTerrainElevation() {
+        // temp because of test formations
+        double baseElevation = params.groundParameters().baseElevation();
+        double summitAmp = params.summitParameters().amplitude();
+        double kg = params.groundParameters().maxBlendStrength();
+
+        double upperBound = baseElevation;
+
+        for (LuranFormation formation : testFormations) {
+            double maxHeight = Double.NEGATIVE_INFINITY;
+
+            double kf = formation.blendStrength();
+            double N = formation.columns().size();
+
+            for (LuranColumn column : formation.columns()) {
+                maxHeight = Math.max(maxHeight, column.height());
+            }
+
+            double H = formation.baseElevation() + maxHeight + Math.abs(summitAmp);
+
+            double Bf = (N - 1.0) * kf / 4.0;
+            double Bg = kg / 4.0;
+
+            double formationUpperbound = Math.max(H, baseElevation) + Bf + Bg;
+
+            upperBound = Math.max(upperBound, formationUpperbound);
+        }
+
+        return upperBound;
     }
 
     // ----- terrain sampling ----- //
