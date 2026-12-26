@@ -32,7 +32,7 @@ dependencies {
     implementation "net.fabricmc.fabric-api:fabric-api:${fabric_api_version}"
 
     distantHorizonsRuntime "maven.modrinth:distanthorizons:${distant_horizons_version}"
-    chunkRuntime "maven.modrinth:schunks:${seamlesschunks_version}"
+    // chunkRuntime "maven.modrinth:schunks:${seamlesschunks_version}"
     chunkRuntime "maven.modrinth:architectury-api:${architectury_version}"
     chunkRuntime "maven.modrinth:yacl:${yacl_version}"
 

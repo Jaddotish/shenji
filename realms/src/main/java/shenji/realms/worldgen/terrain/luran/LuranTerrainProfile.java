@@ -102,7 +102,10 @@ public class LuranTerrainProfile implements TerrainProfile {
             double N = formation.columns().size();
 
             for (LuranColumn column : formation.columns()) {
-                maxHeight = Math.max(maxHeight, column.height());
+                double r = Math.sqrt(column.halfWidthX() * column.halfWidthZ());
+                double maxInc = Math.abs(column.summitSlope()) * r;
+
+                maxHeight = Math.max(maxHeight, column.height() + maxInc);
             }
 
             double H = formation.baseElevation() + maxHeight + Math.abs(summitAmp);
@@ -212,11 +215,37 @@ public class LuranTerrainProfile implements TerrainProfile {
         double strataReferenceHalfWidth = params.strataParameters().referenceHalfWidth();
         double summitReferenceHalfWidth = params.summitParameters().referenceHalfWidth();
 
+        // math
+        double s = Math.sqrt(halfWidthX * halfWidthZ);
+
+        double t = Math.clamp((y - baseElevation) / height, 0.0, 1.0);
+        double v = Math.clamp(1.0 - (t / baseWideningRange), 0.0, 1.0);
+        double b = 1 + baseWidening * DensityOperations.smoothStep(v);
+
+        double dx = x - centerX;
+        double dz = z - centerZ;
+
+        double q = Math.pow(
+                Math.pow(Math.abs(dx / halfWidthX), exponent) + Math.pow(Math.abs(dz / halfWidthZ), exponent),
+                1.0 / exponent
+        );
+
+        double xp = q == 0 ? centerX : centerX + dx / q;
+        double zp = q == 0 ? centerZ : centerZ + dz / q;
+
+        double summitAngle = column.summitAngle();
+        double summitSlope = column.summitSlope();
+
+        double p = Math.clamp(
+                dx * Math.cos(summitAngle) + dz * Math.sin(summitAngle),
+                -s, s
+        );
+
         // sampling
         double morphology = morphologyNoise.sample(
-                x * morphologyHorizontalFrequency,
+                xp * morphologyHorizontalFrequency,
                 (y - baseElevation) * morphologyVerticalFrequency,
-                z * morphologyHorizontalFrequency
+                zp * morphologyHorizontalFrequency
         );
 
         double strata = strataNoise.sample(
@@ -225,7 +254,7 @@ public class LuranTerrainProfile implements TerrainProfile {
                 z * strataHorizontalFrequency
         );
 
-        // math
+        // terrain calcs
         double morphologySizeMultiplier = Math.clamp(
                 Math.min(halfWidthX, halfWidthZ) / morphologyReferenceHalfWidth,
                 0.0, 1.0
@@ -236,12 +265,7 @@ public class LuranTerrainProfile implements TerrainProfile {
                 0.0, 1.0
         );
 
-        double s = Math.sqrt(halfWidthX * halfWidthZ);
         double summitFrequencyMultiplier = Math.min(1.0, summitReferenceHalfWidth / s);
-
-        double t = Math.clamp((y - baseElevation) / height, 0.0, 1.0);
-        double v = Math.clamp(1.0 - (t / baseWideningRange), 0.0, 1.0);
-        double b = 1 + baseWidening * DensityOperations.smoothStep(v);
 
         halfWidthX *= b;
         halfWidthZ *= b;
@@ -249,9 +273,9 @@ public class LuranTerrainProfile implements TerrainProfile {
         double erosion = Math.max(0.0, 1.0 - erosionSharpness * Math.abs(strata));
         erosion = erosion * erosion;
 
-        double firstTerm = Math.abs((x - centerX) / halfWidthX);
+        double firstTerm = Math.abs(dx / halfWidthX);
         firstTerm = Math.pow(firstTerm, exponent);
-        double secondTerm = Math.abs((z - centerZ) / halfWidthZ);
+        double secondTerm = Math.abs(dz / halfWidthZ);
         secondTerm = Math.pow(secondTerm, exponent);
 
         double setbackDensity = 0.0;
@@ -266,10 +290,10 @@ public class LuranTerrainProfile implements TerrainProfile {
         horizontalDensity -= erosion * erosionAmplitude * strataSizeMultiplier;
         horizontalDensity += setbackDensity;
 
-        double sx = centerX + (x - centerX) * summitFrequencyMultiplier;
-        double sz = centerZ + (z - centerZ) * summitFrequencyMultiplier;
+        double sx = centerX + dx * summitFrequencyMultiplier;
+        double sz = centerZ + dz * summitFrequencyMultiplier;
 
-        double summitHeight = baseElevation + height + summitAmplitude * summitNoise.sample(sx, sz);
+        double summitHeight = baseElevation + height + summitSlope * p + summitAmplitude * summitNoise.sample(sx, sz);
         double verticalDensity = summitHeight - y;
 
         return Math.min(horizontalDensity, verticalDensity);

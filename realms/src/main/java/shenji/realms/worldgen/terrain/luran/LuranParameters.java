@@ -4,6 +4,7 @@ public record LuranParameters(
         FormationGenerationParameters formationGenerationParameters,
         ColumnGenerationParameters columnGenerationParameters,
         ChildColumnGenerationParameters childColumnGenerationParameters,
+        SetbackGenerationParameters setbackGenerationParameters,
         MorphologyParameters morphologyParameters,
         StrataParameters strataParameters,
         SummitParameters summitParameters,
@@ -41,6 +42,17 @@ public record LuranParameters(
             double maxSeparationFactor
     ) {}
 
+    public record SetbackGenerationParameters(
+            int minSetbackCount,
+            int maxSetbackCount,
+            double minElevation,
+            double maxElevation,
+            double minRelativeDepth,
+            double maxRelativeDepth,
+            double minTransitionHeight,
+            double maxTransitionHeight
+    ) {}
+
     public record MorphologyParameters(
             float horizontalFrequency,
             float verticalFrequency,
@@ -60,7 +72,9 @@ public record LuranParameters(
     public record SummitParameters(
             float frequency,
             double amplitude,
-            double referenceHalfWidth
+            double referenceHalfWidth,
+            double minSlope,
+            double maxSlope
     ) {}
 
     public record GroundParameters(
@@ -92,11 +106,17 @@ public record LuranParameters(
                         0.45, 0.95,
                         0.85, 1.25
                 ),
+                new SetbackGenerationParameters(
+                        0, 2,
+                        0.25, 0.80,
+                        0.10, 0.30,
+                        2.0, 6.0
+                ),
                 new MorphologyParameters(
-                        0.045f,
+                        0.065f,
                         0.012f,
                         3.0,
-                        12.0
+                        8.0
                 ),
                 new StrataParameters(
                         0.004f,
@@ -104,17 +124,19 @@ public record LuranParameters(
                         3.0,
                         2.0,
                         1.85,
-                        17.0
+                        12.0
                 ),
                 new SummitParameters(
                         0.022f,
-                        10.0,
-                        15.0
+                        5.0,
+                        15.0,
+                        0.0,
+                        0.6
                 ),
                 new GroundParameters(
                         64.0,
                         0.5,
-                        4.0
+                        2.0
                 )
         );
     }

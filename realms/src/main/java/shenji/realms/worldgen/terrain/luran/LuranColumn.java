@@ -11,5 +11,7 @@ public record LuranColumn(
         double exponent,
         double baseWidening,
         double baseWideningRange,
-        List<CliffSetback> setbacks
+        List<CliffSetback> setbacks,
+        double summitAngle,
+        double summitSlope
 ) {}

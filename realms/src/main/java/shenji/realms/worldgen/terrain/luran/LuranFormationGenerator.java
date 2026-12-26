@@ -51,18 +51,6 @@ public class LuranFormationGenerator {
         return new LuranFormation(baseElevation, blendStrength, blendDecayRate, columns, maxCharacteristicRadius, bounds);
     }
 
-    private double directionalRadius(double halfWidthX, double halfWidthZ, double exponent, double angle) {
-        double firstTerm = Math.cos(angle) / halfWidthX;
-        firstTerm = Math.abs(firstTerm);
-        firstTerm = Math.pow(firstTerm, exponent);
-
-        double secondTerm = Math.sin(angle) / halfWidthZ;
-        secondTerm = Math.abs(secondTerm);
-        secondTerm = Math.pow(secondTerm,exponent);
-
-        return Math.pow(firstTerm + secondTerm, -1.0 / exponent);
-    }
-
     private LuranColumn generateRootColumn(double centerX, double centerZ, SplittableRandom random) {
         double height = random.nextDouble(
                 params.columnGenerationParameters().minHeight(),
@@ -76,6 +64,11 @@ public class LuranFormationGenerator {
                 params.columnGenerationParameters().minAspectRatio(),
                 params.columnGenerationParameters().maxAspectRatio()
         );
+        double summitSlope = random.nextDouble(
+                params.summitParameters().minSlope(),
+                params.summitParameters().maxSlope()
+        );
+        double summitAngle = random.nextDouble(0.0, 2.0 * Math.PI);
 
         double halfWidthX = height / (2.0 * slenderness);
         double halfWidthZ = halfWidthX / aspectRatio;
@@ -107,7 +100,9 @@ public class LuranFormationGenerator {
                 exponent,
                 baseWidening,
                 baseWideningRange,
-                List.of()
+                generateSetbacks(halfWidthX, halfWidthZ, random),
+                summitAngle,
+                summitSlope
         );
     }
 
@@ -143,6 +138,12 @@ public class LuranFormationGenerator {
                 params.columnGenerationParameters().maxBaseWideningRange()
         );
 
+        double childSummitSlope = random.nextDouble(
+                params.summitParameters().minSlope(),
+                params.summitParameters().maxSlope()
+        );
+        double childSummitAngle = random.nextDouble(0.0, 2.0 * Math.PI);
+
         double childHeight = parent.height() * relativeHeight;
 
         double parentRadius = Math.sqrt(parent.halfWidthX() * parent.halfWidthZ());
@@ -174,8 +175,41 @@ public class LuranFormationGenerator {
                 childExponent,
                 childBaseWidening,
                 childBaseWideningRange,
-                List.of()
+                generateSetbacks(childHalfWidthX, childHalfWidthZ, random),
+                childSummitAngle,
+                childSummitSlope
         );
+    }
+
+    private List<CliffSetback> generateSetbacks(double halfWidthX, double halfWidthZ, SplittableRandom random) {
+        double characteristicRadius = Math.sqrt(halfWidthX * halfWidthZ);
+
+        int setbackCount = random.nextInt(
+                params.setbackGenerationParameters().minSetbackCount(),
+                params.setbackGenerationParameters().maxSetbackCount() + 1
+        );
+
+        List<CliffSetback> setbacks = new ArrayList<>();
+        for (int i = 0; i < setbackCount; i++) {
+
+            double elevation = random.nextDouble(
+                    params.setbackGenerationParameters().minElevation(),
+                    params.setbackGenerationParameters().maxElevation()
+            );
+            double depth = random.nextDouble(
+                    params.setbackGenerationParameters().minRelativeDepth(),
+                    params.setbackGenerationParameters().maxRelativeDepth()
+            ) * characteristicRadius;
+            double transitionHeight = random.nextDouble(
+                    params.setbackGenerationParameters().minTransitionHeight(),
+                    params.setbackGenerationParameters().maxTransitionHeight()
+            );
+            double angle = random.nextDouble(0.0, 2.0 * Math.PI);
+
+            setbacks.add(new CliffSetback(elevation, depth, transitionHeight, angle));
+        }
+
+        return List.copyOf(setbacks);
     }
 
     private FormationBounds calculateBounds(List<LuranColumn> columns) {
@@ -209,5 +243,17 @@ public class LuranFormationGenerator {
         }
 
         return new FormationBounds(minX, maxX, minZ, maxZ, minDensitySlope, maxColumnDensityOffset);
+    }
+
+    private double directionalRadius(double halfWidthX, double halfWidthZ, double exponent, double angle) {
+        double firstTerm = Math.cos(angle) / halfWidthX;
+        firstTerm = Math.abs(firstTerm);
+        firstTerm = Math.pow(firstTerm, exponent);
+
+        double secondTerm = Math.sin(angle) / halfWidthZ;
+        secondTerm = Math.abs(secondTerm);
+        secondTerm = Math.pow(secondTerm,exponent);
+
+        return Math.pow(firstTerm + secondTerm, -1.0 / exponent);
     }
 }
