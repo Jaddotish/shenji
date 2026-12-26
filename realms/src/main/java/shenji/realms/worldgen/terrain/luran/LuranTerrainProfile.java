@@ -13,13 +13,13 @@ import shenji.realms.worldgen.terrain.TerrainVolume;
 import shenji.realms.worldgen.terrain.VolumeClassification;
 import shenji.realms.worldgen.terrain.util.DensityOperations;
 
-import java.util.ArrayList;
-import java.util.List;
+import java.util.*;
 
 public class LuranTerrainProfile implements TerrainProfile {
 
     // ----- data models ----- //
     private record FormationCell(int x, int z) {}
+    private record BoundedFormation(LuranFormation formation, double upperBound) {}
 
     // ----- fields ----- //
     private final LuranParameters params;
@@ -36,6 +36,7 @@ public class LuranTerrainProfile implements TerrainProfile {
 
     private final double maxFormationReach;
     private final double maxTerrainElevation;
+
 
     // ----- constructor ----- //
     public LuranTerrainProfile(NoiseFactory noiseFactory, LuranParameters params) {
@@ -64,7 +65,7 @@ public class LuranTerrainProfile implements TerrainProfile {
         this.formationPointSampler = noiseFactory.createCellular("luran/formations", params.distributionParameters().cellSize());
 
         this.maxTerrainElevation = formationGenerator.calculateMaxTerrainElevation();
-        this.maxFormationReach = formationGenerator.calculateMaxFormationReach(maxTerrainElevation + 4.0);
+        this.maxFormationReach = formationGenerator.calculateMaxFormationReach(maxTerrainElevation + 16.0);
 
     }
 
@@ -78,7 +79,7 @@ public class LuranTerrainProfile implements TerrainProfile {
         });
     }
 
-    private List<LuranFormation> getCandidateFormations(double minX, double maxX, double minZ, double maxZ) {
+    private List<BoundedFormation> getCandidateFormations(double minX, double maxX, double minZ, double maxZ) {
         double extMinX = minX - maxFormationReach;
         double extMaxX = maxX + maxFormationReach;
         double extMinZ = minZ - maxFormationReach;
@@ -91,40 +92,54 @@ public class LuranTerrainProfile implements TerrainProfile {
         int minCellZ = (int) Math.floor(extMinZ / cellSize);
         int maxCellZ = (int) Math.floor(extMaxZ / cellSize);
 
-        List<LuranFormation> formations = new ArrayList<>();
-
-        double minGroundDensity = params.groundParameters().baseElevation() - (maxTerrainElevation + 4.0);
+        List<BoundedFormation> formations = new ArrayList<>();
 
         for (int i = minCellX; i <= maxCellX; i++) {
             for (int j = minCellZ; j <= maxCellZ; j++) {
                 LuranFormation formation = getFormation(i, j);
-                FormationBounds bounds = formation.bounds();
 
-                double distance = bounds.distanceOutside(minX, maxX, minZ, maxZ);
+                if (canContribute(formation, minX, maxX, minZ, maxZ, maxTerrainElevation + 16.0)) {
+                    double regionalUpperBound = calculateRegionalUpperBound(formation, minX, maxX, minZ, maxZ);
 
-                if (distance == 0) {
-                    formations.add(formation);
-                    continue;
+                    formations.add(new BoundedFormation(formation, regionalUpperBound));
                 }
-
-                double upperBound = -distance * bounds.minDensitySlope() +
-                        bounds.maxColumnDensityOffset() +
-                        ((formation.columns().size() - 1) * formation.blendStrength() / 4.0);
-
-                double groundBlendingStrength = Math.min(
-                        params.groundParameters().blendFactor() * formation.characteristicRadius(),
-                        params.groundParameters().maxBlendStrength()
-                );
-
-                if (upperBound <= minGroundDensity - groundBlendingStrength) {
-                    continue;
-                }
-
-                formations.add(formation);
             }
         }
 
+        formations.sort(Comparator.comparingDouble(BoundedFormation::upperBound).reversed());
         return List.copyOf(formations);
+    }
+
+    private boolean canContribute(
+            LuranFormation formation,
+            double minX, double maxX,
+            double minZ, double maxZ,
+            double maxY
+    ) {
+        FormationBounds bounds = formation.bounds();
+        double distance = bounds.distanceOutside(minX, maxX, minZ, maxZ);
+
+        if (distance == 0) return true;
+
+        double upperBound = -distance * bounds.minDensitySlope() +
+                bounds.maxColumnDensityOffset() +
+                ((formation.columns().size() - 1) * formation.blendStrength() / 4.0);
+
+        double groundBlendStrength = Math.min(
+                params.groundParameters().blendFactor() * formation.characteristicRadius(),
+                params.groundParameters().maxBlendStrength()
+        );
+
+        double minGroundDensity = params.groundParameters().baseElevation() - maxY;
+
+        return upperBound > minGroundDensity - groundBlendStrength;
+    }
+
+    @Override
+    public TerrainDensitySampler prepareSampler(double minX, double maxX, double minZ, double maxZ) {
+        List<BoundedFormation> candidates = getCandidateFormations(minX, maxX, minZ, maxZ);
+
+        return (x, y, z) -> sampleDensity(x, y, z, candidates);
     }
 
     // ----- volume classification ----- //
@@ -144,18 +159,23 @@ public class LuranTerrainProfile implements TerrainProfile {
     // ----- terrain sampling ----- //
     @Override
     public double sampleDensity(double x, double y, double z) {
-        List<LuranFormation> candidates = getCandidateFormations(x, x, z, z);
+        List<BoundedFormation> candidates = getCandidateFormations(x, x, z, z);
         return sampleDensity(x, y, z, candidates);
     }
 
-    private double sampleDensity(double x, double y, double z, List<LuranFormation> formations) {
+    private double sampleDensity(double x, double y, double z, List<BoundedFormation> formations) {
         double groundBlendFactor = params.groundParameters().blendFactor();
         double baseElevation = params.groundParameters().baseElevation();
         double maxBlendStrength = params.groundParameters().maxBlendStrength();
         double groundDensity = baseElevation - y;
         double density = groundDensity;
 
-        for (LuranFormation formation : formations) {
+        for (BoundedFormation bounded : formations) {
+
+            double regionalBlendedUpperBound = DensityOperations.smoothMax(groundDensity, bounded.upperBound(), maxBlendStrength);
+            if (regionalBlendedUpperBound <= density) break;
+
+            LuranFormation formation = bounded.formation();
             FormationBounds bounds = formation.bounds();
             double distance = bounds.distanceOutside(x, z);
 
@@ -165,9 +185,14 @@ public class LuranTerrainProfile implements TerrainProfile {
                 double s = bounds.minDensitySlope();
                 double M = bounds.maxColumnDensityOffset();
                 double N = formation.columns().size();
-                double k = formation.blendStrength();
+                double k = calculateFormationBlendStrength(formation, y);
 
-                double formationDensityUpperBound = -distance * s + M + ((N - 1.0) * k) / 4.0;
+                double horizontalUpperBound = -distance * s + M;
+                double verticalUpperBound = formation.maxSummitElevation() - y;
+                double blendContribution = (N - 1.0) * k / 4.0;
+
+                double formationDensityUpperBound = Math.min(horizontalUpperBound, verticalUpperBound) + blendContribution;
+
                 double blendedUpperBound = DensityOperations.smoothMax(groundDensity, formationDensityUpperBound, blendingStrength);
 
                 if (blendedUpperBound <= density) continue;
@@ -184,37 +209,24 @@ public class LuranTerrainProfile implements TerrainProfile {
         return density;
     }
 
-    @Override
-    public TerrainDensitySampler prepareSampler(
-            double minX, double maxX,
-            double minZ, double maxZ
-    ) {
-        List<LuranFormation> candidates = getCandidateFormations(minX, maxX, minZ, maxZ);
-
-        return (x, y, z) -> sampleDensity(x, y, z, candidates);
-    }
-
     private double sampleFormationDensity(
             double x, double y, double z,
             LuranFormation formation
     ) {
+
         double baseElevation = formation.baseElevation();
-        double blendDecayRate = formation.blendDecayRate();
-        double blendStrength = formation.blendStrength();
-
-        double maxHeight = 0.0;
-        for (LuranColumn column : formation.columns()) {
-            maxHeight = Math.max(maxHeight, column.height());
-        }
-
-        double t = Math.clamp((y - baseElevation) / maxHeight, 0.0, 1.0);
-        double k = blendStrength * Math.exp(-blendDecayRate * t);
+        double formationBlendStrength = calculateFormationBlendStrength(formation, y);
 
         List<LuranColumn> columns = formation.columns();
+
         double density = sampleColumnDensity(x, y, z, columns.getFirst(), baseElevation);
         for (int i = 1; i < columns.size(); i++) {
+
+            double upperBound = calculateColumnUpperBound(x, y, z, columns.get(i), baseElevation);
+            if (upperBound <= density - formationBlendStrength) continue;
+
             double columnDensity = sampleColumnDensity(x, y, z, columns.get(i), baseElevation);
-            density = DensityOperations.smoothMax(density, columnDensity, k);
+            density = DensityOperations.smoothMax(density, columnDensity, formationBlendStrength);
         }
 
         return density;
@@ -225,6 +237,7 @@ public class LuranTerrainProfile implements TerrainProfile {
             LuranColumn column,
             double baseElevation
     ) {
+
         // params
         double halfWidthX = column.halfWidthX();
         double halfWidthZ = column.halfWidthZ();
@@ -308,18 +321,13 @@ public class LuranTerrainProfile implements TerrainProfile {
         double erosion = Math.max(0.0, 1.0 - erosionSharpness * Math.abs(strata));
         erosion = erosion * erosion;
 
-        double firstTerm = Math.abs(dx / halfWidthX);
-        firstTerm = Math.pow(firstTerm, exponent);
-        double secondTerm = Math.abs(dz / halfWidthZ);
-        secondTerm = Math.pow(secondTerm, exponent);
-
         double setbackDensity = 0.0;
 
         for (CliffSetback setback : column.setbacks()) {
             setbackDensity += sampleSetbackDensity(x, y, z, column, baseElevation, setback);
         }
 
-        double horizontalDensity = 1.0 - Math.pow((firstTerm + secondTerm), 1.0 / exponent);
+        double horizontalDensity = 1.0 - q / b;
         horizontalDensity = horizontalDensity * Math.min(halfWidthX, halfWidthZ);
         horizontalDensity += morphology * morphologyAmplitude * morphologySizeMultiplier;
         horizontalDensity -= erosion * erosionAmplitude * strataSizeMultiplier;
@@ -360,5 +368,53 @@ public class LuranTerrainProfile implements TerrainProfile {
         directionalInfluence = directionalInfluence * directionalInfluence;
 
        return setbackDepth * verticalWeight * directionalInfluence;
+    }
+
+    // ----- calculation helpers ----- //
+    private double calculateFormationBlendStrength(LuranFormation formation, double y) {
+        double t = Math.clamp((y - formation.baseElevation()) / formation.maxHeight(), 0.0, 1.0);
+        double k = formation.blendStrength() * Math.exp(-formation.blendDecayRate() * t);
+
+        return k;
+    }
+
+    private double calculateRegionalUpperBound(
+            LuranFormation formation,
+            double minX, double maxX,
+            double minZ, double maxZ
+    ) {
+        FormationBounds bounds = formation.bounds();
+        double distance = bounds.distanceOutside(minX, maxX, minZ, maxZ);
+
+        if (distance == 0.0) return Double.POSITIVE_INFINITY;
+
+        double upperBound = -distance * bounds.minDensitySlope() +
+                bounds.maxColumnDensityOffset() +
+                ((formation.columns().size() - 1) * formation.blendStrength() / 4.0);
+
+        return upperBound;
+
+    }
+
+    private double calculateColumnUpperBound(
+            double x, double y, double z,
+            LuranColumn column,
+            double baseElevation
+    ) {
+        double verticalUpperBound = baseElevation + column.maxSummitHeight() - y;
+
+        double maxBaseWidening = 1.0 + column.baseWidening();
+
+        double a = column.halfWidthX() * maxBaseWidening;
+        double b = column.halfWidthZ() * maxBaseWidening;
+
+        double dx = Math.abs(x - column.centerX());
+        double dz = Math.abs(z - column.centerZ());
+
+        double qLowerBound = Math.max(dx / a, dz / b);
+
+        double horizontalUpperBound = (1.0 - qLowerBound) * Math.min(a, b) + column.maxDensityOffset();
+
+        return Math.min(horizontalUpperBound, verticalUpperBound);
     }
 }

@@ -63,7 +63,7 @@ public class LuranFormationGenerator {
 
         double maxFormationBlendingStrength = blendFactor * maxCharacteristicRadius;
 
-        double Bf = (maxSetbackCount - 1) * maxFormationBlendingStrength / 4.0;
+        double Bf = (maxColumnCount - 1) * maxFormationBlendingStrength / 4.0;
         double kg = params.groundParameters().maxBlendStrength();
         double M = maxMorph + maxSetback + Bf;
 
@@ -139,8 +139,22 @@ public class LuranFormationGenerator {
         columns.add(generateRootColumn(centerX, centerZ, random)); // primary
         for (int i = 1; i < columnCount; i++) {
             LuranColumn parent = columns.get(random.nextInt(columns.size()));
+            LuranColumn child = generateChildColumn(parent, random);
 
-            columns.add(generateChildColumn(parent, random));
+            columns.add(child);
+        }
+
+        double maxSummitElevation = Double.NEGATIVE_INFINITY;
+        double maxHeight = 0.0;
+        for (LuranColumn column : columns) {
+            maxHeight = Math.max(maxHeight, column.height());
+
+            double maxColumnSummit = baseElevation
+                    + column.height()
+                    + Math.abs(column.summitSlope()) * Math.sqrt(column.halfWidthX() * column.halfWidthZ())
+                    + Math.abs(params.summitParameters().amplitude());
+
+            maxSummitElevation = Math.max(maxSummitElevation, maxColumnSummit);
         }
 
         double maxRSquared = Double.NEGATIVE_INFINITY;
@@ -158,7 +172,7 @@ public class LuranFormationGenerator {
 
         FormationBounds bounds = calculateBounds(columns);
 
-        return new LuranFormation(baseElevation, blendStrength, blendDecayRate, columns, maxCharacteristicRadius, bounds);
+        return new LuranFormation(baseElevation, blendStrength, blendDecayRate, columns, maxCharacteristicRadius, bounds, maxHeight, maxSummitElevation);
     }
 
     private LuranColumn generateRootColumn(double centerX, double centerZ, SplittableRandom random) {
@@ -202,6 +216,18 @@ public class LuranFormationGenerator {
                 params.columnGenerationParameters().maxBaseWideningRange()
         );
 
+        List<CliffSetback> setbacks = generateSetbacks(halfWidthX, halfWidthZ, random);
+
+        double maxSummitElevation = height
+                + Math.abs(summitSlope) * Math.sqrt(halfWidthX * halfWidthZ) +
+                Math.abs(params.summitParameters().amplitude());
+
+        double maxDensityOffset = Math.abs(params.morphologyParameters().amplitude());
+
+        for (CliffSetback setback : setbacks) {
+            maxDensityOffset += Math.max(0.0, setback.depth());
+        }
+
         return new LuranColumn(
                 centerX, centerZ,
                 height,
@@ -210,9 +236,11 @@ public class LuranFormationGenerator {
                 exponent,
                 baseWidening,
                 baseWideningRange,
-                generateSetbacks(halfWidthX, halfWidthZ, random),
+                setbacks,
                 summitAngle,
-                summitSlope
+                summitSlope,
+                maxSummitElevation,
+                maxDensityOffset
         );
     }
 
@@ -276,6 +304,18 @@ public class LuranFormationGenerator {
         double childCenterX = parent.centerX() + distance * Math.cos(angle);
         double childCenterZ = parent.centerZ() + distance * Math.sin(angle);
 
+        List<CliffSetback> setbacks = generateSetbacks(childHalfWidthX, childHalfWidthZ, random);
+
+        double maxSummitHeight = childHeight
+                + Math.abs(childSummitSlope) * Math.sqrt(childHalfWidthX * childHalfWidthZ)
+                + Math.abs(params.summitParameters().amplitude());
+
+        double maxDensityOffset = Math.abs(params.morphologyParameters().amplitude());
+
+        for (CliffSetback setback : setbacks) {
+            maxDensityOffset += Math.max(0.0, setback.depth());
+        }
+
         return new LuranColumn(
                 childCenterX,
                 childCenterZ,
@@ -285,9 +325,11 @@ public class LuranFormationGenerator {
                 childExponent,
                 childBaseWidening,
                 childBaseWideningRange,
-                generateSetbacks(childHalfWidthX, childHalfWidthZ, random),
+                setbacks,
                 childSummitAngle,
-                childSummitSlope
+                childSummitSlope,
+                maxSummitHeight,
+                maxDensityOffset
         );
     }
 

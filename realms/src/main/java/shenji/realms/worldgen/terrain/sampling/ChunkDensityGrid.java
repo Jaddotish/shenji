@@ -20,13 +20,19 @@ public class ChunkDensityGrid {
     private static final int SECTION_HEIGHT = 16; // SECTION_HEIGHT must be divisible by VERTICAL_INTERVAL
     private final VolumeClassification[] sectionClassifications;
 
+    // temp
+    private final long preparationTime;
+    private final long samplingTime;
+
     public ChunkDensityGrid(TerrainProfile terrainProfile, int originX, int originZ, int minY, int height) {
         this.originX = originX;
         this.originZ = originZ;
         this.minY = minY;
         this.sectionClassifications = new VolumeClassification[height / SECTION_HEIGHT];
 
+        long preparationStart = System.nanoTime();
         TerrainDensitySampler terrainDensitySampler = terrainProfile.prepareSampler(originX, originX + 16, originZ, originZ + 16);
+        this.preparationTime = System.nanoTime() - preparationStart;
 
         int samplesY = (height / VERTICAL_INTERVAL) + 1;
         samples = new double[HORIZONTAL_SAMPLES * HORIZONTAL_SAMPLES * samplesY];
@@ -52,6 +58,7 @@ public class ChunkDensityGrid {
             }
         }
 
+        long samplingStart = System.nanoTime();
         for (int iy = 0; iy < samplesY; iy++) {
             if (!requiredLayers[iy]) {
                 continue;
@@ -69,6 +76,7 @@ public class ChunkDensityGrid {
                 }
             }
         }
+        this.samplingTime = System.nanoTime() - samplingStart;
     }
 
     public double sampleDensity(int worldX, int worldY, int worldZ) {
@@ -112,6 +120,15 @@ public class ChunkDensityGrid {
     private static int index(int ix, int iy, int iz) {
         // flattened array, x: 0-4, z: 0-4, y: 0-256 (inclusive, assuming height 1024)
         return ((ix) + (HORIZONTAL_SAMPLES * iz) + (HORIZONTAL_SAMPLES * HORIZONTAL_SAMPLES * iy));
+    }
+
+    // temp
+    public long getPreparationTime() {
+        return preparationTime;
+    }
+
+    public long getSamplingTime() {
+        return samplingTime;
     }
 
 }
