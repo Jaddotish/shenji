@@ -12,6 +12,116 @@ public class LuranFormationGenerator {
         this.params = params;
     }
 
+    // math
+    public double calculateMaxFormationReach(double maxY) {
+        double h = params.columnGenerationParameters().maxHeight();
+        double s = params.columnGenerationParameters().minSlenderness();
+        double q = params.columnGenerationParameters().minAspectRatio();
+
+        double a = h / (2.0 * s);
+        double b = a / q;
+
+        double R = Math.hypot(a, b);
+
+        double maxWidthMultiplier = params.childColumnGenerationParameters().maxWidthMultiplier();
+        double maxSeparationFactor = params.childColumnGenerationParameters().maxSeparationFactor();
+        double maxAspectRatio = params.columnGenerationParameters().maxAspectRatio();
+        int maxColumnCount = params.formationGenerationParameters().maxColumnCount();
+
+        double parentRadius = Math.sqrt(a * b);
+        double parentRadialExtent = R;
+
+        double displacement = 0.0;
+
+        double maxWideningFactor = 1.0 + params.columnGenerationParameters().maxBaseWidening();
+        double maxReach = parentRadialExtent * maxWideningFactor;
+
+        for (int i = 1; i < maxColumnCount; i++) {
+            double childRadius = parentRadius * maxWidthMultiplier;
+            double childRadialExtent = childRadius * Math.sqrt(maxAspectRatio + 1.0 / maxAspectRatio);
+
+            displacement += maxSeparationFactor * (parentRadialExtent + childRadialExtent);
+
+            maxReach = Math.max(maxReach, displacement + childRadialExtent * maxWideningFactor);
+
+            parentRadius = childRadius;
+            parentRadialExtent = childRadialExtent;
+
+        }
+
+        double morphAmp = params.morphologyParameters().amplitude();
+        int maxSetbackCount = params.setbackGenerationParameters().maxSetbackCount();
+        double maxRelativeDepth = params.setbackGenerationParameters().maxRelativeDepth();
+
+        double maxCharacteristicRadius = calculateMaxCharacteristicRadius();
+
+        double minSlope = 1.0 / maxAspectRatio;
+        double maxMorph = Math.abs(morphAmp);
+        double maxSetback = maxSetbackCount * maxRelativeDepth * maxCharacteristicRadius;
+
+        double blendFactor = params.formationGenerationParameters().blendFactor();
+
+        double maxFormationBlendingStrength = blendFactor * maxCharacteristicRadius;
+
+        double Bf = (maxSetbackCount - 1) * maxFormationBlendingStrength / 4.0;
+        double kg = params.groundParameters().maxBlendStrength();
+        double M = maxMorph + maxSetback + Bf;
+
+        double minGroundDensity = params.groundParameters().baseElevation() - maxY;
+        double extraReach = Math.max(0.0, (M + kg - minGroundDensity) / minSlope);
+
+        return maxReach + extraReach;
+    }
+
+    public double calculateMaxTerrainElevation() {
+        double maxRootHeight = params.columnGenerationParameters().maxHeight();
+        double maxHeightMultiplier = params.childColumnGenerationParameters().maxHeightMultiplier();
+        int maxColumnCount = params.formationGenerationParameters().maxColumnCount();
+
+        double maxNominalHeight = maxRootHeight * Math.pow(Math.max(1, maxHeightMultiplier), maxColumnCount - 1);
+
+        double maxCharacteristicRadius = calculateMaxCharacteristicRadius();
+
+        double maxSummitSlope = Math.max(
+                Math.abs(params.summitParameters().minSlope()),
+                Math.abs(params.summitParameters().maxSlope())
+        );
+
+        double maxSlopeContribution = maxSummitSlope * maxCharacteristicRadius;
+        double maxNoiseContribution = Math.abs(params.summitParameters().amplitude());
+
+        double baseElevation = params.groundParameters().baseElevation();
+
+        double maxUnblendedElevation = baseElevation + maxNominalHeight + maxSlopeContribution + maxNoiseContribution;
+
+        double blendFactor = params.formationGenerationParameters().blendFactor();
+        double blendDecayRate = params.formationGenerationParameters().blendDecayRate();
+
+        double maxBlendStrength = blendFactor * maxCharacteristicRadius;
+        double upperBlendStrength = maxBlendStrength * Math.exp(-blendDecayRate);
+
+        double maxFormationBlendContribution = (maxColumnCount - 1) * upperBlendStrength / 4.0;
+
+        double maxGroundBlendContribution = params.groundParameters().maxBlendStrength() / 4.0;
+
+        return maxUnblendedElevation + maxFormationBlendContribution + maxGroundBlendContribution;
+    }
+
+    private double calculateMaxCharacteristicRadius() {
+        double h = params.columnGenerationParameters().maxHeight();
+        double s = params.columnGenerationParameters().minSlenderness();
+        double q = params.columnGenerationParameters().minAspectRatio();
+
+        double a = h / (2.0 * s);
+        double b = a / q;
+
+        double maxWidthMultiplier = params.childColumnGenerationParameters().maxWidthMultiplier();
+        int maxColumnCount = params.formationGenerationParameters().maxColumnCount();
+
+        return Math.sqrt(a * b) * Math.pow(Math.max(1.0, maxWidthMultiplier), maxColumnCount - 1);
+    }
+
+    // generation
     public LuranFormation generateFormation(
             double centerX, double centerZ,
             double baseElevation,

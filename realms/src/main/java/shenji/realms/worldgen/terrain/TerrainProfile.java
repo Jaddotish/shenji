@@ -6,4 +6,8 @@ public interface TerrainProfile {
     }
 
     double sampleDensity(double x, double y, double z);
+
+    default TerrainDensitySampler prepareSampler(double minX, double maxX, double minZ, double maxZ) {
+        return this::sampleDensity;
+    }
 }

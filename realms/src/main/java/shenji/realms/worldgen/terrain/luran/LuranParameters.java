@@ -1,6 +1,7 @@
 package shenji.realms.worldgen.terrain.luran;
 
 public record LuranParameters(
+        DistributionParameters distributionParameters,
         FormationGenerationParameters formationGenerationParameters,
         ColumnGenerationParameters columnGenerationParameters,
         ChildColumnGenerationParameters childColumnGenerationParameters,
@@ -10,6 +11,10 @@ public record LuranParameters(
         SummitParameters summitParameters,
         GroundParameters groundParameters
 ) {
+
+    public record DistributionParameters(
+            double cellSize
+    ) {}
 
     public record FormationGenerationParameters(
             double blendFactor,
@@ -87,6 +92,9 @@ public record LuranParameters(
 
     public static LuranParameters defaults() {
         return new LuranParameters(
+                new DistributionParameters(
+                        80.0
+                ),
                 new FormationGenerationParameters(
                         3.0,
                         5.0,
@@ -136,7 +144,7 @@ public record LuranParameters(
                 new GroundParameters(
                         64.0,
                         0.5,
-                        2.0
+                        1.0
                 )
         );
     }

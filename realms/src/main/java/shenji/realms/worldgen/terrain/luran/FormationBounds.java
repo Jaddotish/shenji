@@ -14,4 +14,24 @@ public record FormationBounds (
 
         return Math.max(distanceX, distanceZ);
     }
+
+    public double distanceOutside(double minX, double maxX, double minZ, double maxZ) {
+        double distanceX = Math.max(
+                0.0,
+                Math.max(
+                        this.minX - maxX,
+                        minX - this.maxX
+                )
+        );
+
+        double distanceZ = Math.max(
+                0.0,
+                Math.max(
+                        this.minZ - maxZ,
+                        minZ - this.maxZ
+                )
+        );
+
+        return Math.max(distanceX, distanceZ);
+    }
 }

@@ -1,9 +1,13 @@
 package shenji.realms.worldgen.terrain.luran;
 
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import shenji.realms.internal.fastnoiselite.FastNoiseLite;
+import shenji.realms.worldgen.noise.CellularPointSampler;
 import shenji.realms.worldgen.noise.NoiseFactory;
 import shenji.realms.worldgen.noise.NoiseSampler2D;
 import shenji.realms.worldgen.noise.NoiseSampler3D;
+import shenji.realms.worldgen.terrain.TerrainDensitySampler;
 import shenji.realms.worldgen.terrain.TerrainProfile;
 import shenji.realms.worldgen.terrain.TerrainVolume;
 import shenji.realms.worldgen.terrain.VolumeClassification;
@@ -11,27 +15,35 @@ import shenji.realms.worldgen.terrain.util.DensityOperations;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.SplittableRandom;
 
 public class LuranTerrainProfile implements TerrainProfile {
 
+    // ----- data models ----- //
+    private record FormationCell(int x, int z) {}
+
     // ----- fields ----- //
     private final LuranParameters params;
+
+    private final Cache<FormationCell, LuranFormation> formationCache;
+
+    private final LuranFormationGenerator formationGenerator;
 
     private final NoiseSampler3D morphologyNoise;
     private final NoiseSampler3D strataNoise;
     private final NoiseSampler2D summitNoise;
 
-    private final double maxTerrainElevation;
+    private final CellularPointSampler formationPointSampler;
 
-    // temp
-    private final List<LuranFormation> testFormations;
+    private final double maxFormationReach;
+    private final double maxTerrainElevation;
 
     // ----- constructor ----- //
     public LuranTerrainProfile(NoiseFactory noiseFactory, LuranParameters params) {
         this.params = params;
-        this.testFormations = generateTestFormations();
-        this.maxTerrainElevation = calculateMaxTerrainElevation();
+
+        this.formationCache = Caffeine.newBuilder().maximumSize(8192).build();
+
+        this.formationGenerator = new LuranFormationGenerator(params);
 
         this.morphologyNoise = noiseFactory.create3D("luran/morphology", noise -> {
             noise.SetNoiseType(FastNoiseLite.NoiseType.OpenSimplex2);
@@ -49,28 +61,70 @@ public class LuranTerrainProfile implements TerrainProfile {
             noise.SetFrequency(params.summitParameters().frequency());
         });
 
+        this.formationPointSampler = noiseFactory.createCellular("luran/formations", params.distributionParameters().cellSize());
+
+        this.maxTerrainElevation = formationGenerator.calculateMaxTerrainElevation();
+        this.maxFormationReach = formationGenerator.calculateMaxFormationReach(maxTerrainElevation + 4.0);
+
     }
 
-    // temp
-    private List<LuranFormation> generateTestFormations() {
-        LuranFormationGenerator generator = new LuranFormationGenerator(params);
+    // ----- caching ----- //
+    private LuranFormation getFormation(int cellX, int cellZ) {
+        FormationCell cellKey = new FormationCell(cellX, cellZ);
 
-        SplittableRandom random = new SplittableRandom(42L);
+        return formationCache.get(cellKey, cell -> {
+            CellularPointSampler.FeaturePoint point = formationPointSampler.getFeaturePoint(cell.x(), cell.z(), 0);
+            return formationGenerator.generateFormation(point.x(), point.z(), params.groundParameters().baseElevation(), point.seed());
+        });
+    }
+
+    private List<LuranFormation> getCandidateFormations(double minX, double maxX, double minZ, double maxZ) {
+        double extMinX = minX - maxFormationReach;
+        double extMaxX = maxX + maxFormationReach;
+        double extMinZ = minZ - maxFormationReach;
+        double extMaxZ = maxZ + maxFormationReach;
+
+        double cellSize = params.distributionParameters().cellSize();
+
+        int minCellX = (int) Math.floor(extMinX / cellSize);
+        int maxCellX = (int) Math.floor(extMaxX / cellSize);
+        int minCellZ = (int) Math.floor(extMinZ / cellSize);
+        int maxCellZ = (int) Math.floor(extMaxZ / cellSize);
 
         List<LuranFormation> formations = new ArrayList<>();
-        for (double i = 0.0; i < 1400.0; i += 200.0) {
-            for (double j = 0.0; j < 1400.0; j += 200.0) {
-                formations.add(
-                        generator.generateFormation(
-                                i, j,
-                                params.groundParameters().baseElevation(),
-                                random.nextLong()
-                        )
+
+        double minGroundDensity = params.groundParameters().baseElevation() - (maxTerrainElevation + 4.0);
+
+        for (int i = minCellX; i <= maxCellX; i++) {
+            for (int j = minCellZ; j <= maxCellZ; j++) {
+                LuranFormation formation = getFormation(i, j);
+                FormationBounds bounds = formation.bounds();
+
+                double distance = bounds.distanceOutside(minX, maxX, minZ, maxZ);
+
+                if (distance == 0) {
+                    formations.add(formation);
+                    continue;
+                }
+
+                double upperBound = -distance * bounds.minDensitySlope() +
+                        bounds.maxColumnDensityOffset() +
+                        ((formation.columns().size() - 1) * formation.blendStrength() / 4.0);
+
+                double groundBlendingStrength = Math.min(
+                        params.groundParameters().blendFactor() * formation.characteristicRadius(),
+                        params.groundParameters().maxBlendStrength()
                 );
+
+                if (upperBound <= minGroundDensity - groundBlendingStrength) {
+                    continue;
+                }
+
+                formations.add(formation);
             }
         }
 
-        return formations;
+        return List.copyOf(formations);
     }
 
     // ----- volume classification ----- //
@@ -87,50 +141,21 @@ public class LuranTerrainProfile implements TerrainProfile {
         }
     }
 
-    private double calculateMaxTerrainElevation() {
-        // temp because of test formations
-        double baseElevation = params.groundParameters().baseElevation();
-        double summitAmp = params.summitParameters().amplitude();
-        double kg = params.groundParameters().maxBlendStrength();
-
-        double upperBound = baseElevation;
-
-        for (LuranFormation formation : testFormations) {
-            double maxHeight = Double.NEGATIVE_INFINITY;
-
-            double kf = formation.blendStrength();
-            double N = formation.columns().size();
-
-            for (LuranColumn column : formation.columns()) {
-                double r = Math.sqrt(column.halfWidthX() * column.halfWidthZ());
-                double maxInc = Math.abs(column.summitSlope()) * r;
-
-                maxHeight = Math.max(maxHeight, column.height() + maxInc);
-            }
-
-            double H = formation.baseElevation() + maxHeight + Math.abs(summitAmp);
-
-            double Bf = (N - 1.0) * kf / 4.0;
-            double Bg = kg / 4.0;
-
-            double formationUpperbound = Math.max(H, baseElevation) + Bf + Bg;
-
-            upperBound = Math.max(upperBound, formationUpperbound);
-        }
-
-        return upperBound;
-    }
-
     // ----- terrain sampling ----- //
     @Override
     public double sampleDensity(double x, double y, double z) {
+        List<LuranFormation> candidates = getCandidateFormations(x, x, z, z);
+        return sampleDensity(x, y, z, candidates);
+    }
+
+    private double sampleDensity(double x, double y, double z, List<LuranFormation> formations) {
         double groundBlendFactor = params.groundParameters().blendFactor();
         double baseElevation = params.groundParameters().baseElevation();
         double maxBlendStrength = params.groundParameters().maxBlendStrength();
         double groundDensity = baseElevation - y;
         double density = groundDensity;
 
-        for (LuranFormation formation : testFormations) {
+        for (LuranFormation formation : formations) {
             FormationBounds bounds = formation.bounds();
             double distance = bounds.distanceOutside(x, z);
 
@@ -157,6 +182,16 @@ public class LuranTerrainProfile implements TerrainProfile {
         }
 
         return density;
+    }
+
+    @Override
+    public TerrainDensitySampler prepareSampler(
+            double minX, double maxX,
+            double minZ, double maxZ
+    ) {
+        List<LuranFormation> candidates = getCandidateFormations(minX, maxX, minZ, maxZ);
+
+        return (x, y, z) -> sampleDensity(x, y, z, candidates);
     }
 
     private double sampleFormationDensity(

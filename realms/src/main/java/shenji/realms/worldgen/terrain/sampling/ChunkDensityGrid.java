@@ -1,5 +1,6 @@
 package shenji.realms.worldgen.terrain.sampling;
 
+import shenji.realms.worldgen.terrain.TerrainDensitySampler;
 import shenji.realms.worldgen.terrain.TerrainProfile;
 import shenji.realms.worldgen.terrain.TerrainVolume;
 import shenji.realms.worldgen.terrain.VolumeClassification;
@@ -24,6 +25,8 @@ public class ChunkDensityGrid {
         this.originZ = originZ;
         this.minY = minY;
         this.sectionClassifications = new VolumeClassification[height / SECTION_HEIGHT];
+
+        TerrainDensitySampler terrainDensitySampler = terrainProfile.prepareSampler(originX, originX + 16, originZ, originZ + 16);
 
         int samplesY = (height / VERTICAL_INTERVAL) + 1;
         samples = new double[HORIZONTAL_SAMPLES * HORIZONTAL_SAMPLES * samplesY];
@@ -60,7 +63,7 @@ public class ChunkDensityGrid {
                     int worldZ = originZ + iz * HORIZONTAL_INTERVAL;
                     int worldY = minY + iy * VERTICAL_INTERVAL;
 
-                    double density = terrainProfile.sampleDensity(worldX, worldY, worldZ);
+                    double density = terrainDensitySampler.sampleDensity(worldX, worldY, worldZ);
                     int idx = index(ix, iy, iz);
                     samples[idx] = density;
                 }
