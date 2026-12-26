@@ -225,7 +225,7 @@ public class RealmsChunkGenerator extends ChunkGenerator {
                     SeedContext seedContext = new SeedContext(key);
                     NoiseFactory noiseFactory = new NoiseFactory(seedContext);
                     TerrainProfile profile = new LuranTerrainProfile(noiseFactory, LuranParameters.defaults());
-                    TerrainBenchmark.run(profile, MIN_Y, GEN_DEPTH, 2, 20, 30);
+                    //TerrainBenchmark.run(profile, MIN_Y, GEN_DEPTH, 2, 20, 30);
                     return profile;
                 }
             );

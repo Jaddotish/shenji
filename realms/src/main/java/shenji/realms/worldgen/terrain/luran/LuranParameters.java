@@ -20,7 +20,9 @@ public record LuranParameters(
             double blendFactor,
             double blendDecayRate,
             int minColumnCount, // at least 1
-            int maxColumnCount
+            int maxColumnCount,
+            double minAngularSpread,
+            double maxAngularSpeed
     ) {}
 
     public record ColumnGenerationParameters(
@@ -99,7 +101,9 @@ public record LuranParameters(
                         3.0,
                         5.0,
                         1,
-                        6
+                        6,
+                        Math.PI / 6.0,
+                        2.0 * Math.PI
                 ),
                 new ColumnGenerationParameters(
                         70.0, 210.0,

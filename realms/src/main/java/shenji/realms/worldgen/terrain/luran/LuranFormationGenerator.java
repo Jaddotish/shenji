@@ -133,13 +133,18 @@ public class LuranFormationGenerator {
                 params.formationGenerationParameters().minColumnCount(),
                 params.formationGenerationParameters().maxColumnCount() + 1
         );
+        double angularSpread = random.nextDouble(
+                params.formationGenerationParameters().minAngularSpread(),
+                params.formationGenerationParameters().maxAngularSpeed()
+        );
+        double orientation = random.nextDouble(0.0, 2.0 * Math.PI);
 
         List<LuranColumn> columns = new ArrayList<>();
 
         columns.add(generateRootColumn(centerX, centerZ, random)); // primary
         for (int i = 1; i < columnCount; i++) {
-            LuranColumn parent = columns.get(random.nextInt(columns.size()));
-            LuranColumn child = generateChildColumn(parent, random);
+            LuranColumn parent = selectParentColumn(columns, random, orientation, angularSpread);
+            LuranColumn child = generateChildColumn(parent, random, orientation, angularSpread);
 
             columns.add(child);
         }
@@ -244,7 +249,7 @@ public class LuranFormationGenerator {
         );
     }
 
-    private LuranColumn generateChildColumn(LuranColumn parent, SplittableRandom random) {
+    private LuranColumn generateChildColumn(LuranColumn parent, SplittableRandom random, double orientation, double angularSpread) {
         double relativeHeight = random.nextDouble(
                 params.childColumnGenerationParameters().minHeightMultiplier(),
                 params.childColumnGenerationParameters().maxHeightMultiplier()
@@ -257,7 +262,10 @@ public class LuranFormationGenerator {
                 params.childColumnGenerationParameters().minSeparationFactor(),
                 params.childColumnGenerationParameters().maxSeparationFactor()
         );
-        double angle = random.nextDouble(0.0, 2.0 * Math.PI);
+        double angle = random.nextDouble(
+                orientation - angularSpread / 2.0,
+                orientation + angularSpread / 2.0
+        );
 
         double childAspectRatio = random.nextDouble(
                 params.columnGenerationParameters().minAspectRatio(),
@@ -362,6 +370,29 @@ public class LuranFormationGenerator {
         }
 
         return List.copyOf(setbacks);
+    }
+
+    private LuranColumn selectParentColumn(List<LuranColumn> columns, SplittableRandom random, double orientation, double angularSpread) {
+        double leadColumnProb = 1.0 - (angularSpread / (2.0 * Math.PI));
+
+        if (random.nextDouble() >= leadColumnProb) {
+            return columns.get(random.nextInt(columns.size()));
+        }
+
+        double maxQ = Double.NEGATIVE_INFINITY;
+        LuranColumn leadingColumn = columns.getFirst();
+        double sinOrientation = Math.sin(orientation);
+        double cosOrientation = Math.cos(orientation);
+
+        for (LuranColumn column : columns) {
+            double q = column.centerX() * cosOrientation + column.centerZ() * sinOrientation;
+            if (q > maxQ) {
+                maxQ = q;
+                leadingColumn = column;
+            }
+        }
+
+        return leadingColumn;
     }
 
     private FormationBounds calculateBounds(List<LuranColumn> columns) {
