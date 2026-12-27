@@ -13,7 +13,15 @@ public record LuranParameters(
 ) {
 
     public record DistributionParameters(
-            double cellSize
+            double cellSize,
+            float macroFrequency,
+            double macroExponent,
+            double minFormationProbability,
+            double maxFormationProbability,
+            float structuralFrequency,
+            double minStructuralExponent,
+            double maxStructuralExponent,
+            double minStructuralMultiplier
     ) {}
 
     public record FormationGenerationParameters(
@@ -95,7 +103,15 @@ public record LuranParameters(
     public static LuranParameters defaults() {
         return new LuranParameters(
                 new DistributionParameters(
-                        80.0
+                        60.0,
+                        0.001f,
+                        1.0,
+                        0.10,
+                        1.0,
+                        0.0005f,
+                        1.0,
+                        6.0,
+                        0.03
                 ),
                 new FormationGenerationParameters(
                         3.0,

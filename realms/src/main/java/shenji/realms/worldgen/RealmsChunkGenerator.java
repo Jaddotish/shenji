@@ -23,6 +23,7 @@ import net.minecraft.world.level.levelgen.densityfunction.SamplerContext;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplateManager;
 import org.jspecify.annotations.Nullable;
 import shenji.realms.worldgen.benchmark.TerrainBenchmark;
+import shenji.realms.worldgen.debug.LuranDistributionVisualizer;
 import shenji.realms.worldgen.noise.NoiseFactory;
 import shenji.realms.worldgen.noise.SeedContext;
 import shenji.realms.worldgen.terrain.*;
@@ -31,6 +32,8 @@ import shenji.realms.worldgen.terrain.luran.LuranTerrainProfile;
 import shenji.realms.worldgen.terrain.sampling.ChunkDensityCache;
 import shenji.realms.worldgen.terrain.sampling.ChunkDensityGrid;
 
+import java.io.IOException;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
@@ -218,16 +221,42 @@ public class RealmsChunkGenerator extends ChunkGenerator {
 
 
 
+//    private TerrainProfile getTerrainProfile(RandomState randomState) {
+//        return terrainProfiles.computeIfAbsent(
+//                randomState,
+//                key -> {
+//                    SeedContext seedContext = new SeedContext(key);
+//                    NoiseFactory noiseFactory = new NoiseFactory(seedContext);
+//                    TerrainProfile profile = new LuranTerrainProfile(noiseFactory, LuranParameters.defaults());
+//                    //TerrainBenchmark.run(profile, MIN_Y, GEN_DEPTH, 2, 20, 30);
+//                    return profile;
+//                }
+//            );
+//    }
+
     private TerrainProfile getTerrainProfile(RandomState randomState) {
         return terrainProfiles.computeIfAbsent(
                 randomState,
                 key -> {
                     SeedContext seedContext = new SeedContext(key);
                     NoiseFactory noiseFactory = new NoiseFactory(seedContext);
-                    TerrainProfile profile = new LuranTerrainProfile(noiseFactory, LuranParameters.defaults());
+                    LuranTerrainProfile profile = new LuranTerrainProfile(noiseFactory, LuranParameters.defaults());
                     //TerrainBenchmark.run(profile, MIN_Y, GEN_DEPTH, 2, 20, 30);
+
+                    try {
+                        LuranDistributionVisualizer.renderFootprints(
+                                profile,
+                                -4096, 4096,
+                                -4096, 4096,
+                                4.0,
+                                Path.of("luran-footprints.png")
+                        );
+                    } catch (IOException e) {
+                        e.printStackTrace();
+                    }
+
                     return profile;
                 }
-            );
+        );
     }
 }

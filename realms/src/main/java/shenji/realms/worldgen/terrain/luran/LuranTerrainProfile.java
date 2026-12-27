@@ -7,13 +7,17 @@ import shenji.realms.worldgen.noise.CellularPointSampler;
 import shenji.realms.worldgen.noise.NoiseFactory;
 import shenji.realms.worldgen.noise.NoiseSampler2D;
 import shenji.realms.worldgen.noise.NoiseSampler3D;
+import shenji.realms.worldgen.noise.util.Hashing;
 import shenji.realms.worldgen.terrain.TerrainDensitySampler;
 import shenji.realms.worldgen.terrain.TerrainProfile;
 import shenji.realms.worldgen.terrain.TerrainVolume;
 import shenji.realms.worldgen.terrain.VolumeClassification;
 import shenji.realms.worldgen.terrain.util.DensityOperations;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Optional;
 
 public class LuranTerrainProfile implements TerrainProfile {
 
@@ -24,13 +28,16 @@ public class LuranTerrainProfile implements TerrainProfile {
     // ----- fields ----- //
     private final LuranParameters params;
 
-    private final Cache<FormationCell, LuranFormation> formationCache;
+    private final Cache<FormationCell, Optional<LuranFormation>> formationCache;
 
     private final LuranFormationGenerator formationGenerator;
 
     private final NoiseSampler3D morphologyNoise;
     private final NoiseSampler3D strataNoise;
     private final NoiseSampler2D summitNoise;
+
+    private final NoiseSampler2D macroNoise;
+    private final NoiseSampler2D structuralNoise;
 
     private final CellularPointSampler formationPointSampler;
 
@@ -62,20 +69,35 @@ public class LuranTerrainProfile implements TerrainProfile {
             noise.SetFrequency(params.summitParameters().frequency());
         });
 
+        this.macroNoise = noiseFactory.create2D("luran/distribution/macro", noise -> {
+            noise.SetNoiseType(FastNoiseLite.NoiseType.OpenSimplex2);
+            noise.SetFrequency(params.distributionParameters().macroFrequency());
+        });
+        this.structuralNoise = noiseFactory.create2D("luran/distribution/structural", noise -> {
+            noise.SetNoiseType(FastNoiseLite.NoiseType.OpenSimplex2);
+            noise.SetFrequency(params.distributionParameters().structuralFrequency());
+        });
+
         this.formationPointSampler = noiseFactory.createCellular("luran/formations", params.distributionParameters().cellSize());
 
         this.maxTerrainElevation = formationGenerator.calculateMaxTerrainElevation();
         this.maxFormationReach = formationGenerator.calculateMaxFormationReach(maxTerrainElevation + 16.0);
-
     }
 
     // ----- caching ----- //
-    private LuranFormation getFormation(int cellX, int cellZ) {
+    private Optional<LuranFormation> getFormation(int cellX, int cellZ) {
         FormationCell cellKey = new FormationCell(cellX, cellZ);
+        double baseHeight = params.groundParameters().baseElevation();
 
         return formationCache.get(cellKey, cell -> {
             CellularPointSampler.FeaturePoint point = formationPointSampler.getFeaturePoint(cell.x(), cell.z(), 0);
-            return formationGenerator.generateFormation(point.x(), point.z(), params.groundParameters().baseElevation(), point.seed());
+
+            double value = Hashing.hashToUnitDouble(Hashing.mix(point.seed() ^ 0x4e931186b7b70e09L));
+            if (value >= sampleFormationProbability(point.x(), point.z())) {
+                return Optional.empty();
+            }
+
+            return Optional.of(formationGenerator.generateFormation(point.x(), point.z(), baseHeight, point.seed()));
         });
     }
 
@@ -96,7 +118,10 @@ public class LuranTerrainProfile implements TerrainProfile {
 
         for (int i = minCellX; i <= maxCellX; i++) {
             for (int j = minCellZ; j <= maxCellZ; j++) {
-                LuranFormation formation = getFormation(i, j);
+                Optional<LuranFormation> optionalFormation = getFormation(i, j);
+                if (optionalFormation.isEmpty()) continue;
+
+                LuranFormation formation = optionalFormation.get();
 
                 if (canContribute(formation, minX, maxX, minZ, maxZ, maxTerrainElevation + 16.0)) {
                     double regionalUpperBound = calculateRegionalUpperBound(formation, minX, maxX, minZ, maxZ);
@@ -370,6 +395,37 @@ public class LuranTerrainProfile implements TerrainProfile {
        return setbackDepth * verticalWeight * directionalInfluence;
     }
 
+    // ----- distribution ----- //
+    private double sampleMacroProbability(double x, double z) {
+        double macro = (macroNoise.sample(x, z) + 1.0) / 2.0;
+        double macroValue = Math.pow(macro, params.distributionParameters().macroExponent());
+
+        return DensityOperations.lerp(
+                params.distributionParameters().minFormationProbability(),
+                params.distributionParameters().maxFormationProbability(),
+                macroValue
+        );
+    }
+
+    private double sampleFormationProbability(double x, double z) {
+        return sampleStructuralMultiplier(x, z);
+    }
+
+    private double sampleStructuralMultiplier(double x, double z) {
+        double macro = (macroNoise.sample(x, z) + 1.0) / 2.0;
+
+        double exponent = DensityOperations.lerp(
+                params.distributionParameters().minStructuralExponent(),
+                params.distributionParameters().maxStructuralExponent(),
+                macro
+        );
+
+        return Math.pow(
+                1.0 - Math.abs(structuralNoise.sample(x, z)),
+                exponent
+        );
+    }
+
     // ----- calculation helpers ----- //
     private double calculateFormationBlendStrength(LuranFormation formation, double y) {
         double t = Math.clamp((y - formation.baseElevation()) / formation.maxHeight(), 0.0, 1.0);
@@ -417,4 +473,13 @@ public class LuranTerrainProfile implements TerrainProfile {
 
         return Math.min(horizontalUpperBound, verticalUpperBound);
     }
+
+    // temp
+    public List<LuranFormation> getFormationsInRegion(double minX, double maxX, double minZ, double maxZ) {
+        return getCandidateFormations(minX, maxX, minZ, maxZ)
+                .stream()
+                .map(BoundedFormation::formation)
+                .toList();
+    }
+
 }
