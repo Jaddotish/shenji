@@ -23,14 +23,22 @@ public class LuranTerrainProfile implements TerrainProfile {
 
     // ----- data models ----- //
     private record FormationCell(int x, int z) {}
+    private record ClusterCell(int x, int z) {}
     private record BoundedFormation(LuranFormation formation, double upperBound) {}
 
     // ----- fields ----- //
     private final LuranParameters params;
 
     private final Cache<FormationCell, Optional<LuranFormation>> formationCache;
+    private final Cache<ClusterCell, LuranCluster> clusterCache;
 
     private final LuranFormationGenerator formationGenerator;
+    private final LuranClusterGenerator clusterGenerator;
+
+    private final CellularPointSampler formationPointSampler;
+    private final CellularPointSampler clusterPointSampler;
+
+
 
     private final NoiseSampler3D morphologyNoise;
     private final NoiseSampler3D strataNoise;
@@ -39,9 +47,11 @@ public class LuranTerrainProfile implements TerrainProfile {
     private final NoiseSampler2D macroNoise;
     private final NoiseSampler2D structuralNoise;
 
-    private final CellularPointSampler formationPointSampler;
+
 
     private final double maxFormationReach;
+    private final double maxClusterReach;
+
     private final double maxTerrainElevation;
 
 
@@ -50,8 +60,10 @@ public class LuranTerrainProfile implements TerrainProfile {
         this.params = params;
 
         this.formationCache = Caffeine.newBuilder().maximumSize(8192).build();
+        this.clusterCache = Caffeine.newBuilder().maximumSize(1024).build();
 
         this.formationGenerator = new LuranFormationGenerator(params);
+        this.clusterGenerator = new LuranClusterGenerator(params);
 
         this.morphologyNoise = noiseFactory.create3D("luran/morphology", noise -> {
             noise.SetNoiseType(FastNoiseLite.NoiseType.OpenSimplex2);
@@ -79,12 +91,15 @@ public class LuranTerrainProfile implements TerrainProfile {
         });
 
         this.formationPointSampler = noiseFactory.createCellular("luran/formations", params.distributionParameters().cellSize());
+        this.clusterPointSampler = noiseFactory.createCellular("luran/clusters", params.clusterGenerationParameters().cellSize());
 
         this.maxTerrainElevation = formationGenerator.calculateMaxTerrainElevation();
+
         this.maxFormationReach = formationGenerator.calculateMaxFormationReach(maxTerrainElevation + 16.0);
+        this.maxClusterReach = params.clusterGenerationParameters().maxHalfLength();
     }
 
-    // ----- caching ----- //
+    // ----- formations ----- //
     private Optional<LuranFormation> getFormation(int cellX, int cellZ) {
         FormationCell cellKey = new FormationCell(cellX, cellZ);
         double baseHeight = params.groundParameters().baseElevation();
@@ -158,6 +173,46 @@ public class LuranTerrainProfile implements TerrainProfile {
         double minGroundDensity = params.groundParameters().baseElevation() - maxY;
 
         return upperBound > minGroundDensity - groundBlendStrength;
+    }
+
+    // ----- clusters ----- //
+    private LuranCluster getCluster(int cellX, int cellZ) {
+        ClusterCell cellKey = new ClusterCell(cellX, cellZ);
+
+        return clusterCache.get(cellKey, cell -> {
+            CellularPointSampler.FeaturePoint point = clusterPointSampler.getFeaturePoint(cell.x(), cell.z(), 0);
+
+            return clusterGenerator.generateCluster(point.x(), point.z(), point.seed());
+        });
+    }
+
+    private List<LuranCluster> getCandidateClusters(double x, double z) {
+        double cellSize = params.clusterGenerationParameters().cellSize();
+
+        int minCellX = (int) Math.floor((x - maxClusterReach) / cellSize);
+        int maxCellX = (int) Math.floor((x + maxClusterReach) / cellSize);
+        int minCellZ = (int) Math.floor((z - maxClusterReach) / cellSize);
+        int maxCellZ = (int) Math.floor((z + maxClusterReach) / cellSize);
+
+        List<LuranCluster> clusters = new ArrayList<>();
+
+        for (int i = minCellX; i <= maxCellX; i++) {
+            for (int j = minCellZ; j <= maxCellZ; j++) {
+                clusters.add(getCluster(i, j));
+            }
+        }
+
+        return clusters;
+    }
+
+    private double sampleClusterInfluence(double x, double z) {
+        double remaining = 1.0;
+
+        for (LuranCluster cluster : getCandidateClusters(x, z)) {
+            remaining *= 1.0 - cluster.sampleInfluence(x, z);
+        }
+
+        return 1.0 - remaining;
     }
 
     @Override
@@ -408,7 +463,11 @@ public class LuranTerrainProfile implements TerrainProfile {
     }
 
     private double sampleFormationProbability(double x, double z) {
-        return sampleStructuralMultiplier(x, z);
+        return DensityOperations.lerp(
+                params.distributionParameters().minClusterProbability(),
+                1.0,
+                sampleClusterInfluence(x, z)
+        );
     }
 
     private double sampleStructuralMultiplier(double x, double z) {

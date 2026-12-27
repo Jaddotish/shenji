@@ -2,6 +2,7 @@ package shenji.realms.worldgen.terrain.luran;
 
 public record LuranParameters(
         DistributionParameters distributionParameters,
+        ClusterGenerationParameters clusterGenerationParameters,
         FormationGenerationParameters formationGenerationParameters,
         ColumnGenerationParameters columnGenerationParameters,
         ChildColumnGenerationParameters childColumnGenerationParameters,
@@ -21,7 +22,19 @@ public record LuranParameters(
             float structuralFrequency,
             double minStructuralExponent,
             double maxStructuralExponent,
-            double minStructuralMultiplier
+            double minStructuralMultiplier,
+            double minClusterProbability
+    ) {}
+
+    public record ClusterGenerationParameters(
+            double cellSize,
+            double minHalfLength,
+            double maxHalfLength,
+            double minAspectRatio,
+            double maxAspectRatio,
+            double minStrength,
+            double maxStrength,
+            double falloffExponent
     ) {}
 
     public record FormationGenerationParameters(
@@ -111,7 +124,18 @@ public record LuranParameters(
                         0.0005f,
                         1.0,
                         6.0,
-                        0.03
+                        0.03,
+                        0.05
+                ),
+                new ClusterGenerationParameters(
+                        1000.0,
+                        200.0,
+                        1400.0,
+                        1.0,
+                        5.0,
+                        0.5,
+                        1.0,
+                        2.0
                 ),
                 new FormationGenerationParameters(
                         3.0,
