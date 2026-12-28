@@ -47,6 +47,9 @@ public class LuranTerrainProfile implements TerrainProfile {
     private final NoiseSampler2D macroNoise;
     private final NoiseSampler2D structuralNoise;
 
+    private final NoiseSampler2D regionalSlendernessNoise;
+    private final NoiseSampler2D slendernessPatchNoise;
+
 
 
     private final double maxFormationReach;
@@ -84,10 +87,23 @@ public class LuranTerrainProfile implements TerrainProfile {
         this.macroNoise = noiseFactory.create2D("luran/distribution/macro", noise -> {
             noise.SetNoiseType(FastNoiseLite.NoiseType.OpenSimplex2);
             noise.SetFrequency(params.distributionParameters().macroFrequency());
+            noise.SetFractalType(FastNoiseLite.FractalType.None);
         });
         this.structuralNoise = noiseFactory.create2D("luran/distribution/structural", noise -> {
             noise.SetNoiseType(FastNoiseLite.NoiseType.OpenSimplex2);
             noise.SetFrequency(params.distributionParameters().structuralFrequency());
+            noise.SetFractalType(FastNoiseLite.FractalType.None);
+        });
+
+        this.regionalSlendernessNoise = noiseFactory.create2D("luran/regional/regional_slenderness", noise -> {
+            noise.SetNoiseType(FastNoiseLite.NoiseType.OpenSimplex2);
+            noise.SetFrequency(params.regionalMorphologyParameters().slendernessFrequency());
+            noise.SetFractalType(FastNoiseLite.FractalType.None);
+        });
+        this.slendernessPatchNoise = noiseFactory.create2D("luran/regional/slenderness_patch", noise -> {
+            noise.SetNoiseType(FastNoiseLite.NoiseType.OpenSimplex2);
+            noise.SetFrequency(params.regionalMorphologyParameters().slendernessPatchFrequency());
+            noise.SetFractalType(FastNoiseLite.FractalType.None);
         });
 
         this.formationPointSampler = noiseFactory.createCellular("luran/formations", params.distributionParameters().cellSize());
@@ -97,6 +113,69 @@ public class LuranTerrainProfile implements TerrainProfile {
 
         this.maxFormationReach = formationGenerator.calculateMaxFormationReach(maxTerrainElevation + 16.0);
         this.maxClusterReach = params.clusterGenerationParameters().maxHalfLength();
+    }
+
+    // ----- regions ----- //
+    private double sampleRegionalSlenderness(double x, double z) {
+        double patchThreshold = params.regionalMorphologyParameters().slendernessPatchThreshold();
+        double patchTransitionWidth = params.regionalMorphologyParameters().slendernessPatchTransitionWidth();
+        double patchStrength = params.regionalMorphologyParameters().slendernessPatchStrength();
+
+        double regionalSlenderness = (regionalSlendernessNoise.sample(x, z) + 1.0) / 2.0;
+        double slendernessPatch = slendernessPatchNoise.sample(x, z);
+        double patchTarget = slendernessPatch > 0 ? 1.0 : 0.0;
+
+        double t = Math.clamp((Math.abs(slendernessPatch) - patchThreshold) / patchTransitionWidth, 0.0, 1.0);
+        double patchInfluence = DensityOperations.smoothStep(t) * patchStrength;
+
+        return DensityOperations.lerp(regionalSlenderness, patchTarget, patchInfluence);
+    }
+
+    // ----- clusters ----- //
+    private LuranCluster getCluster(int cellX, int cellZ) {
+        ClusterCell cellKey = new ClusterCell(cellX, cellZ);
+
+        return clusterCache.get(cellKey, cell -> {
+            CellularPointSampler.FeaturePoint point = clusterPointSampler.getFeaturePoint(cell.x(), cell.z(), 0);
+
+            return clusterGenerator.generateCluster(point.x(), point.z(), point.seed());
+        });
+    }
+
+    private List<LuranCluster> getCandidateClusters(double x, double z) {
+        double cellSize = params.clusterGenerationParameters().cellSize();
+
+        int minCellX = (int) Math.floor((x - maxClusterReach) / cellSize);
+        int maxCellX = (int) Math.floor((x + maxClusterReach) / cellSize);
+        int minCellZ = (int) Math.floor((z - maxClusterReach) / cellSize);
+        int maxCellZ = (int) Math.floor((z + maxClusterReach) / cellSize);
+
+        List<LuranCluster> clusters = new ArrayList<>();
+
+        for (int i = minCellX; i <= maxCellX; i++) {
+            for (int j = minCellZ; j <= maxCellZ; j++) {
+                clusters.add(getCluster(i, j));
+            }
+        }
+
+        return clusters;
+    }
+
+    private double sampleClusterInfluence(double x, double z) {
+        double remaining = 1.0;
+
+        for (LuranCluster cluster : getCandidateClusters(x, z)) {
+            remaining *= 1.0 - cluster.sampleInfluence(x, z);
+        }
+
+        return 1.0 - remaining;
+    }
+
+    @Override
+    public TerrainDensitySampler prepareSampler(double minX, double maxX, double minZ, double maxZ) {
+        List<BoundedFormation> candidates = getCandidateFormations(minX, maxX, minZ, maxZ);
+
+        return (x, y, z) -> sampleDensity(x, y, z, candidates);
     }
 
     // ----- formations ----- //
@@ -112,7 +191,9 @@ public class LuranTerrainProfile implements TerrainProfile {
                 return Optional.empty();
             }
 
-            return Optional.of(formationGenerator.generateFormation(point.x(), point.z(), baseHeight, point.seed()));
+            double regionalSlendernessFactor = sampleRegionalSlenderness(point.x(), point.z());
+
+            return Optional.of(formationGenerator.generateFormation(point.x(), point.z(), baseHeight, point.seed(), regionalSlendernessFactor));
         });
     }
 
@@ -175,54 +256,7 @@ public class LuranTerrainProfile implements TerrainProfile {
         return upperBound > minGroundDensity - groundBlendStrength;
     }
 
-    // ----- clusters ----- //
-    private LuranCluster getCluster(int cellX, int cellZ) {
-        ClusterCell cellKey = new ClusterCell(cellX, cellZ);
-
-        return clusterCache.get(cellKey, cell -> {
-            CellularPointSampler.FeaturePoint point = clusterPointSampler.getFeaturePoint(cell.x(), cell.z(), 0);
-
-            return clusterGenerator.generateCluster(point.x(), point.z(), point.seed());
-        });
-    }
-
-    private List<LuranCluster> getCandidateClusters(double x, double z) {
-        double cellSize = params.clusterGenerationParameters().cellSize();
-
-        int minCellX = (int) Math.floor((x - maxClusterReach) / cellSize);
-        int maxCellX = (int) Math.floor((x + maxClusterReach) / cellSize);
-        int minCellZ = (int) Math.floor((z - maxClusterReach) / cellSize);
-        int maxCellZ = (int) Math.floor((z + maxClusterReach) / cellSize);
-
-        List<LuranCluster> clusters = new ArrayList<>();
-
-        for (int i = minCellX; i <= maxCellX; i++) {
-            for (int j = minCellZ; j <= maxCellZ; j++) {
-                clusters.add(getCluster(i, j));
-            }
-        }
-
-        return clusters;
-    }
-
-    private double sampleClusterInfluence(double x, double z) {
-        double remaining = 1.0;
-
-        for (LuranCluster cluster : getCandidateClusters(x, z)) {
-            remaining *= 1.0 - cluster.sampleInfluence(x, z);
-        }
-
-        return 1.0 - remaining;
-    }
-
-    @Override
-    public TerrainDensitySampler prepareSampler(double minX, double maxX, double minZ, double maxZ) {
-        List<BoundedFormation> candidates = getCandidateFormations(minX, maxX, minZ, maxZ);
-
-        return (x, y, z) -> sampleDensity(x, y, z, candidates);
-    }
-
-    // ----- volume classification ----- //
+    // ----- classification ----- //
     @Override
     public VolumeClassification classifyVolume(TerrainVolume volume) {
         double groundBaseElevation = params.groundParameters().baseElevation();
@@ -236,7 +270,7 @@ public class LuranTerrainProfile implements TerrainProfile {
         }
     }
 
-    // ----- terrain sampling ----- //
+    // ----- terrain ----- //
     @Override
     public double sampleDensity(double x, double y, double z) {
         List<BoundedFormation> candidates = getCandidateFormations(x, x, z, z);
@@ -485,7 +519,7 @@ public class LuranTerrainProfile implements TerrainProfile {
         );
     }
 
-    // ----- calculation helpers ----- //
+    // ----- calculation ----- //
     private double calculateFormationBlendStrength(LuranFormation formation, double y) {
         double t = Math.clamp((y - formation.baseElevation()) / formation.maxHeight(), 0.0, 1.0);
         double k = formation.blendStrength() * Math.exp(-formation.blendDecayRate() * t);

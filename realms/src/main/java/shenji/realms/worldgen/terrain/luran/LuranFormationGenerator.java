@@ -1,5 +1,7 @@
 package shenji.realms.worldgen.terrain.luran;
 
+import shenji.realms.worldgen.terrain.util.DensityOperations;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.SplittableRandom;
@@ -125,7 +127,8 @@ public class LuranFormationGenerator {
     public LuranFormation generateFormation(
             double centerX, double centerZ,
             double baseElevation,
-            long seed
+            long seed,
+            double regionalSlenderness
     ) {
         SplittableRandom random = new SplittableRandom(seed);
 
@@ -141,7 +144,7 @@ public class LuranFormationGenerator {
 
         List<LuranColumn> columns = new ArrayList<>();
 
-        columns.add(generateRootColumn(centerX, centerZ, random)); // primary
+        columns.add(generateRootColumn(centerX, centerZ, random, regionalSlenderness)); // primary
         for (int i = 1; i < columnCount; i++) {
             LuranColumn parent = selectParentColumn(columns, random, orientation, angularSpread);
             LuranColumn child = generateChildColumn(parent, random, orientation, angularSpread);
@@ -180,12 +183,12 @@ public class LuranFormationGenerator {
         return new LuranFormation(baseElevation, blendStrength, blendDecayRate, columns, maxCharacteristicRadius, bounds, maxHeight, maxSummitElevation);
     }
 
-    private LuranColumn generateRootColumn(double centerX, double centerZ, SplittableRandom random) {
+    private LuranColumn generateRootColumn(double centerX, double centerZ, SplittableRandom random, double regionalSlendernessFactor) {
         double height = random.nextDouble(
                 params.columnGenerationParameters().minHeight(),
                 params.columnGenerationParameters().maxHeight()
         );
-        double slenderness = random.nextDouble(
+        double localSlenderness = random.nextDouble(
                 params.columnGenerationParameters().minSlenderness(),
                 params.columnGenerationParameters().maxSlenderness()
         );
@@ -198,6 +201,15 @@ public class LuranFormationGenerator {
                 params.summitParameters().maxSlope()
         );
         double summitAngle = random.nextDouble(0.0, 2.0 * Math.PI);
+
+        double targetSlenderness = DensityOperations.lerp(
+                params.columnGenerationParameters().minSlenderness(),
+                params.columnGenerationParameters().maxSlenderness(),
+                regionalSlendernessFactor
+        );
+
+        double slendernessRegionalWeight = params.regionalMorphologyParameters().slendernessRegionalWeight();
+        double slenderness = DensityOperations.lerp(localSlenderness, targetSlenderness, slendernessRegionalWeight);
 
         double halfWidthX = height / (2.0 * slenderness);
         double halfWidthZ = halfWidthX / aspectRatio;
