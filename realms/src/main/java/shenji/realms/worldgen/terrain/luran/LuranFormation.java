@@ -1,5 +1,6 @@
 package shenji.realms.worldgen.terrain.luran;
 
+import java.util.ArrayList;
 import java.util.List;
 
 public record LuranFormation(
@@ -11,4 +12,21 @@ public record LuranFormation(
         FormationBounds bounds,
         double maxHeight,
         double maxSummitElevation
-) {}
+) {
+    public LuranFormation translated(double dx, double dz) {
+        List<LuranColumn> translatedColumns = columns.stream()
+                .map(column -> column.translated(dx, dz))
+                .toList();
+
+        return new LuranFormation(
+                baseElevation,
+                blendStrength,
+                blendDecayRate,
+                translatedColumns,
+                characteristicRadius,
+                bounds,
+                maxHeight,
+                maxSummitElevation
+        );
+    }
+}

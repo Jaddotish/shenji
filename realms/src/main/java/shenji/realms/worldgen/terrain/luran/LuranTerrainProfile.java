@@ -323,7 +323,7 @@ public class LuranTerrainProfile implements TerrainProfile {
         return density;
     }
 
-    private double sampleFormationDensity(
+    public double sampleFormationDensity(
             double x, double y, double z,
             LuranFormation formation
     ) {

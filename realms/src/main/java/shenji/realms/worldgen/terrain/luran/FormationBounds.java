@@ -34,4 +34,15 @@ public record FormationBounds (
 
         return Math.max(distanceX, distanceZ);
     }
+
+    public FormationBounds translated(double dx, double dz) {
+        return new FormationBounds(
+                minX + dx,
+                maxX + dx,
+                minZ + dz,
+                maxZ + dz,
+                minDensitySlope,
+                maxColumnDensityOffset
+        );
+    }
 }

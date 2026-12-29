@@ -130,6 +130,16 @@ public class LuranFormationGenerator {
             long seed,
             double regionalSlenderness
     ) {
+        return generateFormation(centerX, centerZ, baseElevation, seed, regionalSlenderness, Double.POSITIVE_INFINITY);
+    }
+
+    public LuranFormation generateFormation(
+            double centerX, double centerZ,
+            double baseElevation,
+            long seed,
+            double regionalSlenderness,
+            double maxHeight
+    ) {
         SplittableRandom random = new SplittableRandom(seed);
 
         int columnCount = random.nextInt(
@@ -144,18 +154,18 @@ public class LuranFormationGenerator {
 
         List<LuranColumn> columns = new ArrayList<>();
 
-        columns.add(generateRootColumn(centerX, centerZ, random, regionalSlenderness)); // primary
+        columns.add(generateRootColumn(centerX, centerZ, random, regionalSlenderness, maxHeight)); // primary
         for (int i = 1; i < columnCount; i++) {
             LuranColumn parent = selectParentColumn(columns, random, orientation, angularSpread);
-            LuranColumn child = generateChildColumn(parent, random, orientation, angularSpread);
+            LuranColumn child = generateChildColumn(parent, random, orientation, angularSpread, maxHeight);
 
             columns.add(child);
         }
 
         double maxSummitElevation = Double.NEGATIVE_INFINITY;
-        double maxHeight = 0.0;
+        double height = 0.0;
         for (LuranColumn column : columns) {
-            maxHeight = Math.max(maxHeight, column.height());
+            height = Math.max(height, column.height());
 
             double maxColumnSummit = baseElevation
                     + column.height()
@@ -180,14 +190,18 @@ public class LuranFormationGenerator {
 
         FormationBounds bounds = calculateBounds(columns);
 
-        return new LuranFormation(baseElevation, blendStrength, blendDecayRate, columns, maxCharacteristicRadius, bounds, maxHeight, maxSummitElevation);
+        return new LuranFormation(baseElevation, blendStrength, blendDecayRate, columns, maxCharacteristicRadius, bounds, height, maxSummitElevation);
     }
 
-    private LuranColumn generateRootColumn(double centerX, double centerZ, SplittableRandom random, double regionalSlendernessFactor) {
-        double height = random.nextDouble(
-                params.columnGenerationParameters().minHeight(),
-                params.columnGenerationParameters().maxHeight()
-        );
+    private LuranColumn generateRootColumn(double centerX, double centerZ, SplittableRandom random, double regionalSlendernessFactor, double maxHeight) {
+        double configMinHeight = params.columnGenerationParameters().minHeight();
+        double configMaxHeight = params.columnGenerationParameters().maxHeight();
+
+        double effectiveMaxHeight = Math.min(configMaxHeight, maxHeight);
+        double effectiveMinHeight = effectiveMaxHeight < configMinHeight ? effectiveMaxHeight / 2.0 : configMinHeight;
+
+        double height = effectiveMaxHeight == effectiveMinHeight ? effectiveMinHeight : random.nextDouble(effectiveMinHeight, effectiveMaxHeight);
+
         double localSlenderness = random.nextDouble(
                 params.columnGenerationParameters().minSlenderness(),
                 params.columnGenerationParameters().maxSlenderness()
@@ -261,7 +275,7 @@ public class LuranFormationGenerator {
         );
     }
 
-    private LuranColumn generateChildColumn(LuranColumn parent, SplittableRandom random, double orientation, double angularSpread) {
+    private LuranColumn generateChildColumn(LuranColumn parent, SplittableRandom random, double orientation, double angularSpread, double maxHeight) {
         double relativeHeight = random.nextDouble(
                 params.childColumnGenerationParameters().minHeightMultiplier(),
                 params.childColumnGenerationParameters().maxHeightMultiplier()
@@ -303,6 +317,7 @@ public class LuranFormationGenerator {
         double childSummitAngle = random.nextDouble(0.0, 2.0 * Math.PI);
 
         double childHeight = parent.height() * relativeHeight;
+        childHeight = Math.min(childHeight, maxHeight);
 
         double parentRadius = Math.sqrt(parent.halfWidthX() * parent.halfWidthZ());
         double childRadius = parentRadius * horizontalSize;

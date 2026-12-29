@@ -1,6 +1,8 @@
 package shenji.realms.worldgen.terrain.luran.massif;
 
 import java.util.List;
+import java.util.Optional;
+import java.util.random.RandomGenerator;
 import java.util.stream.Stream;
 
 public record LuranMassif(
@@ -64,5 +66,39 @@ public record LuranMassif(
         }
 
         return maxHeight;
+    }
+
+    private LuranMassifSegment selectSegment(RandomGenerator random) {
+        double totalLength = segments.stream()
+                .mapToDouble(LuranMassifSegment::length)
+                .sum();
+
+        double remaining = random.nextDouble(totalLength);
+
+        for (LuranMassifSegment segment : segments) {
+            remaining -= segment.length();
+
+            if (remaining < 0.0) {
+                return segment;
+            }
+        }
+
+        return segments.getLast();
+    }
+
+    public Optional<LuranMassifSegment.PerimeterSample> samplePerimeter(RandomGenerator random) {
+        for (int attempt = 0; attempt < 16; attempt++) {
+            LuranMassifSegment segment = selectSegment(random);
+
+            LuranMassifSegment.PerimeterSample sample = segment.samplePerimeter(random.nextDouble(), random.nextBoolean());
+
+            double density = sampleHorizontalDensity(sample.x(), sample.z());
+
+            if (Math.abs(density) <= 0.5) {
+                return Optional.of(sample);
+            }
+        }
+
+        return Optional.empty();
     }
 }

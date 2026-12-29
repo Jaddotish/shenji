@@ -16,4 +16,22 @@ public record LuranColumn(
         double summitSlope,
         double maxSummitHeight,
         double maxDensityOffset
-) {}
+) {
+    public LuranColumn translated(double dx, double dz) {
+        return new LuranColumn(
+                centerX + dx,
+                centerZ + dz,
+                 height,
+                 halfWidthX,
+                 halfWidthZ,
+                 exponent,
+                 baseWidening,
+                 baseWideningRange,
+                 setbacks,
+                 summitAngle,
+                 summitSlope,
+                 maxSummitHeight,
+                 maxDensityOffset
+        );
+    }
+}

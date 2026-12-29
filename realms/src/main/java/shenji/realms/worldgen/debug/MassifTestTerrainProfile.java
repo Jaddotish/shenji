@@ -7,12 +7,15 @@ import shenji.realms.worldgen.noise.NoiseSampler3D;
 import shenji.realms.worldgen.terrain.TerrainProfile;
 import shenji.realms.worldgen.terrain.TerrainVolume;
 import shenji.realms.worldgen.terrain.VolumeClassification;
+import shenji.realms.worldgen.terrain.luran.*;
 import shenji.realms.worldgen.terrain.luran.massif.LuranMassif;
 import shenji.realms.worldgen.terrain.luran.massif.LuranMassifSegment;
 import shenji.realms.worldgen.terrain.luran.massif.MassifSetback;
 import shenji.realms.worldgen.terrain.util.DensityOperations;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.SplittableRandom;
 
 public class MassifTestTerrainProfile implements TerrainProfile {
 
@@ -22,6 +25,9 @@ public class MassifTestTerrainProfile implements TerrainProfile {
     private final NoiseSampler3D strataNoise;
     private final NoiseSampler2D summitNoise;
 
+    private final LuranTerrainProfile columnProfile;
+    private final List<LuranFormation> peripheralFormations;
+
     private final List<MassifSetback> setbacks = List.of(
             new MassifSetback(-60.0, 55.0, 50.0, 170.0, 8.0, 4.0),
             new MassifSetback(40.0, -50.0, 40.0, 210.0, 6.0, 5.0)
@@ -29,6 +35,7 @@ public class MassifTestTerrainProfile implements TerrainProfile {
 
     public MassifTestTerrainProfile(NoiseFactory noiseFactory) {
         this.massif = LuranMassifTest.createTestMassif();
+
         this.cliffMorphologyNoise = noiseFactory.create3D("luran/massif/morphology", noise -> {
             noise.SetNoiseType(FastNoiseLite.NoiseType.OpenSimplex2);
             noise.SetFractalType(FastNoiseLite.FractalType.None);
@@ -44,6 +51,47 @@ public class MassifTestTerrainProfile implements TerrainProfile {
             noise.SetFractalType(FastNoiseLite.FractalType.None);
             noise.SetFrequency(0.022f);
         });
+
+        LuranParameters params = LuranParameters.defaults();
+
+        this.columnProfile = new LuranTerrainProfile(noiseFactory, params);
+
+        LuranFormationGenerator formationGenerator = new LuranFormationGenerator(params);
+
+        SplittableRandom random = new SplittableRandom(42L);
+
+        List<LuranFormation> formations = new ArrayList<>();
+
+        for (int i = 0; i < 6; i++) {
+            var perimeterSample = massif.samplePerimeter(random);
+
+            if (perimeterSample.isEmpty()) continue;
+
+            var sample = perimeterSample.get();
+
+            double localHeight = massif.sampleSummitHeight(sample.x(), sample.z());
+
+            LuranFormation formation = formationGenerator.generateFormation(
+                    sample.x(),
+                    sample.z(),
+                    massif.baseElevation(),
+                    random.nextLong(),
+                    0.2,
+                    0.9 * localHeight
+            );
+
+            LuranColumn firstColumn = formation.columns().getFirst();
+
+            double characteristicRadius = Math.sqrt(firstColumn.halfWidthX() * firstColumn.halfWidthZ());
+            double attachmentOffset = random.nextDouble(-0.5, 2.0) * characteristicRadius;
+
+            double dx = attachmentOffset * sample.normalX();
+            double dz = attachmentOffset * sample.normalZ();
+
+            formations.add(formation.translated(dx, dz));
+        }
+
+        this.peripheralFormations = List.copyOf(formations);
     }
 
     @Override
@@ -57,7 +105,6 @@ public class MassifTestTerrainProfile implements TerrainProfile {
         double widening = 0.20 * DensityOperations.smoothStep(v);
 
         double horizontalDensity = Double.NEGATIVE_INFINITY;
-
         for (LuranMassifSegment segment : massif.segments()) {
             LuranMassifSegment.SegmentSample sample = segment.sampleGeometry(x, z);
 
@@ -99,17 +146,34 @@ public class MassifTestTerrainProfile implements TerrainProfile {
         double summitOffset = summitNoise.sample(x, z) * 5.0;
 
         double verticalDensity = baseElevation + summitHeight + summitOffset - y;
-
         double massifDensity = Math.min(horizontalDensity, verticalDensity);
+
+        double formationDensity = Double.NEGATIVE_INFINITY;
+
+        for (LuranFormation formation : peripheralFormations) {
+            formationDensity = Math.max(
+                    formationDensity,
+                    columnProfile.sampleFormationDensity(x, y, z, formation)
+            );
+        }
+
         double groundDensity = baseElevation - y;
 
-        return Math.max(groundDensity, massifDensity);
+        return Math.max(groundDensity, Math.max(massifDensity, formationDensity));
     }
 
     @Override
     public VolumeClassification classifyVolume(TerrainVolume volume) {
         double baseElevation = massif.baseElevation();
         double maxElevation = baseElevation + massif.maxHeight() + 5.0;
+
+        for (LuranFormation formation : peripheralFormations) {
+            double formationMaxElevation = formation.maxSummitElevation()
+                            + (formation.columns().size() - 1)
+                            * formation.blendStrength() / 4.0;
+
+            maxElevation = Math.max(maxElevation, formationMaxElevation);
+        }
 
         if (volume.maxY() < baseElevation) {
             return VolumeClassification.SOLID;
