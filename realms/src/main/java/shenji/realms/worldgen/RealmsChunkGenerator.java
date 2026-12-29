@@ -24,6 +24,7 @@ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemp
 import org.jspecify.annotations.Nullable;
 import shenji.realms.worldgen.benchmark.TerrainBenchmark;
 import shenji.realms.worldgen.debug.LuranDistributionVisualizer;
+import shenji.realms.worldgen.debug.MassifTestTerrainProfile;
 import shenji.realms.worldgen.noise.NoiseFactory;
 import shenji.realms.worldgen.noise.SeedContext;
 import shenji.realms.worldgen.terrain.*;
@@ -220,7 +221,7 @@ public class RealmsChunkGenerator extends ChunkGenerator {
     ) {}
 
 
-
+//==== non visualizer luran profile ====//
 //    private TerrainProfile getTerrainProfile(RandomState randomState) {
 //        return terrainProfiles.computeIfAbsent(
 //                randomState,
@@ -234,27 +235,40 @@ public class RealmsChunkGenerator extends ChunkGenerator {
 //            );
 //    }
 
+//==== visualizer luran profile ====//
+//    private TerrainProfile getTerrainProfile(RandomState randomState) {
+//        return terrainProfiles.computeIfAbsent(
+//                randomState,
+//                key -> {
+//                    SeedContext seedContext = new SeedContext(key);
+//                    NoiseFactory noiseFactory = new NoiseFactory(seedContext);
+//                    LuranTerrainProfile profile = new LuranTerrainProfile(noiseFactory, LuranParameters.defaults());
+//
+//                    try {
+//                        LuranDistributionVisualizer.renderFootprints(
+//                                profile,
+//                                -4096, 4096,
+//                                -4096, 4096,
+//                                4.0,
+//                                Path.of("luran-footprints.png")
+//                        );
+//                    } catch (IOException e) {
+//                        e.printStackTrace();
+//                    }
+//
+//                    return profile;
+//                }
+//        );
+//    }
+
+//==== massif test profile ====//
     private TerrainProfile getTerrainProfile(RandomState randomState) {
         return terrainProfiles.computeIfAbsent(
                 randomState,
                 key -> {
                     SeedContext seedContext = new SeedContext(key);
                     NoiseFactory noiseFactory = new NoiseFactory(seedContext);
-                    LuranTerrainProfile profile = new LuranTerrainProfile(noiseFactory, LuranParameters.defaults());
-                    //TerrainBenchmark.run(profile, MIN_Y, GEN_DEPTH, 2, 20, 30);
-
-                    try {
-                        LuranDistributionVisualizer.renderFootprints(
-                                profile,
-                                -4096, 4096,
-                                -4096, 4096,
-                                4.0,
-                                Path.of("luran-footprints.png")
-                        );
-                    } catch (IOException e) {
-                        e.printStackTrace();
-                    }
-
+                    MassifTestTerrainProfile profile = new MassifTestTerrainProfile(noiseFactory);
                     return profile;
                 }
         );

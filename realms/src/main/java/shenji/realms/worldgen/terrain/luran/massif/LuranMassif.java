@@ -1,0 +1,68 @@
+package shenji.realms.worldgen.terrain.luran.massif;
+
+import java.util.List;
+import java.util.stream.Stream;
+
+public record LuranMassif(
+    List<LuranMassifSegment> segments,
+    double baseElevation,
+    List<LuranMassifNode> nodes
+) {
+    public LuranMassif(List<LuranMassifSegment> segments, double baseElevation) {
+        this(
+                List.copyOf(segments),
+                baseElevation,
+                segments.stream()
+                        .flatMap(segment -> Stream.of(segment.start(), segment.end()))
+                        .distinct()
+                        .toList()
+        );
+    }
+
+    public double sampleHorizontalDensity(double x, double z) {
+        double maxDensity = Double.NEGATIVE_INFINITY;
+
+        for (LuranMassifSegment segment : segments) {
+            maxDensity = Math.max(maxDensity, segment.sampleHorizontalDensity(x, z));
+        }
+
+        return maxDensity;
+    }
+
+    public double sampleSummitHeight(double x, double z) {
+        double weightedHeight = 0.0;
+        double totalWeight = 0.0;
+
+        double epsilon = 24.0;
+        double epsilonSquared = epsilon * epsilon;
+
+        for (LuranMassifNode node : nodes) {
+            double dx = x - node.x();
+            double dz = z - node.z();
+
+            double weight = 1.0 / (dx * dx + dz * dz + epsilonSquared);
+
+            weightedHeight += weight * node.height();
+            totalWeight += weight;
+        }
+
+        return weightedHeight / totalWeight;
+    }
+
+    public double sampleDensity(double x, double y, double z) {
+        double horizontalDensity = sampleHorizontalDensity(x, z);
+        double verticalDensity = baseElevation + sampleSummitHeight(x, z) - y;
+
+        return Math.min(horizontalDensity, verticalDensity);
+    }
+
+    public double maxHeight() {
+        double maxHeight = Double.NEGATIVE_INFINITY;
+
+        for (LuranMassifNode node : nodes) {
+            maxHeight = Math.max(maxHeight, node.height());
+        }
+
+        return maxHeight;
+    }
+}

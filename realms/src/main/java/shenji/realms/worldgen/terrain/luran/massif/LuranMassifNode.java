@@ -1,0 +1,8 @@
+package shenji.realms.worldgen.terrain.luran.massif;
+
+public record LuranMassifNode (
+        double x,
+        double z,
+        double halfWidth,
+        double height
+) {}
