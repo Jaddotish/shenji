@@ -3,6 +3,7 @@ package shenji.realms.worldgen.terrain.luran.massif;
 import shenji.realms.worldgen.terrain.util.DensityOperations;
 
 import java.util.List;
+import java.util.random.RandomGenerator;
 import java.util.stream.Stream;
 
 public record LuranMassifSegment (
@@ -20,13 +21,6 @@ public record LuranMassifSegment (
             double surfaceX,
             double surfaceZ,
             double halfWidth
-    ) {}
-
-    public record PerimeterSample(
-            double x,
-            double z,
-            double normalX,
-            double normalZ
     ) {}
 
     public double sampleHorizontalDensity(double x, double z) {
@@ -50,24 +44,8 @@ public record LuranMassifSegment (
         return new SegmentSample(geometry.horizontalDensity(), geometry.surfaceX(), geometry.surfaceZ(), w);
     }
 
-    public PerimeterSample samplePerimeter(double t, boolean left) {
-        double dx = end.x() - start.x();
-        double dz = end.z() - start.z();
-
-        double qx = DensityOperations.lerp(start.x(), end.x(), t);
-        double qz = DensityOperations.lerp(start.z(), end.z(), t);
-
-        double w = DensityOperations.lerp(start.halfWidth(), end.halfWidth(), t);
-
-        double L = Math.hypot(dx, dz);
-
-        double nx = left ? -dz / L : dz / L;
-        double nz = left ? dx / L : -dx / L;
-
-        double xp = qx + w * nx;
-        double zp = qz + w * nz;
-
-        return new PerimeterSample(xp, zp, nx, nz);
+    public ConvexPolygon.PerimeterSample samplePerimeter(RandomGenerator random) {
+        return footprint.samplePerimeter(random);
     }
 
     public double length() {
@@ -84,5 +62,9 @@ public record LuranMassifSegment (
         ).toList();
 
         return ConvexPolygon.fromPoints(concat);
+    }
+
+    public double perimeterLength() {
+        return footprint().perimeterLength();
     }
 }

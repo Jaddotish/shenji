@@ -4,6 +4,7 @@ import shenji.realms.worldgen.terrain.luran.massif.ConvexPolygon;
 import shenji.realms.worldgen.terrain.luran.massif.ConvexPolygon.Point;
 
 import java.util.List;
+import java.util.SplittableRandom;
 
 public class ConvexPolygonTest {
 
@@ -11,11 +12,11 @@ public class ConvexPolygonTest {
         ConvexPolygon polygon = ConvexPolygon.fromPoints(List.of(
                 new Point(10, 10),
                 new Point(0, 0),
-                new Point(5, 5),
+                new Point(5, 5),   // Interior point
                 new Point(10, 0),
                 new Point(0, 10),
-                new Point(5, 0),
-                new Point(0, 0)
+                new Point(5, 0),   // Collinear point
+                new Point(0, 0)    // Duplicate point
         ));
 
         System.out.println("Hull vertices:");
@@ -23,16 +24,26 @@ public class ConvexPolygonTest {
 
         System.out.println("\nGeometry samples:");
 
-        test(polygon, 2, 5);
-        test(polygon, 13, 5);
-        test(polygon, 5, 10);
-        test(polygon, 13, 14);
-        test(polygon, 5, 5);
-        test(polygon, 0, 0);
-        test(polygon, -3, -4);
+        testGeometry(polygon, 2, 5);
+        testGeometry(polygon, 13, 5);
+        testGeometry(polygon, 5, 10);
+        testGeometry(polygon, 13, 14);
+        testGeometry(polygon, 5, 5);
+        testGeometry(polygon, 0, 0);
+        testGeometry(polygon, -3, -4);
+
+        System.out.println("\nPerimeter length: " + polygon.perimeterLength());
+
+        System.out.println("\nPerimeter samples:");
+
+        SplittableRandom random = new SplittableRandom(42L);
+
+        for (int i = 0; i < 10; i++) {
+            testPerimeter(polygon, random);
+        }
     }
 
-    private static void test(
+    private static void testGeometry(
             ConvexPolygon polygon, double x, double z
     ) {
         ConvexPolygon.GeometrySample sample =
@@ -44,6 +55,35 @@ public class ConvexPolygonTest {
                 sample.horizontalDensity(),
                 sample.surfaceX(),
                 sample.surfaceZ()
+        );
+    }
+
+    private static void testPerimeter(
+            ConvexPolygon polygon, SplittableRandom random
+    ) {
+        ConvexPolygon.PerimeterSample sample =
+                polygon.samplePerimeter(random);
+
+        double density = polygon.sampleGeometry(
+                sample.x(), sample.z()
+        ).horizontalDensity();
+
+        double normalLength = Math.hypot(
+                sample.normalX(), sample.normalZ()
+        );
+
+        double exteriorDensity = polygon.sampleGeometry(
+                sample.x() + sample.normalX(),
+                sample.z() + sample.normalZ()
+        ).horizontalDensity();
+
+        System.out.printf(
+                "Position: (%.4f, %.4f), normal: (%.4f, %.4f), "
+                        + "density: %.4f, normal length: %.4f, "
+                        + "exterior density: %.4f%n",
+                sample.x(), sample.z(),
+                sample.normalX(), sample.normalZ(),
+                density, normalLength, exteriorDensity
         );
     }
 }

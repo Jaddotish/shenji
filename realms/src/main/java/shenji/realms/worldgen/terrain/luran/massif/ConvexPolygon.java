@@ -5,6 +5,7 @@ import shenji.realms.worldgen.terrain.util.DensityOperations;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.random.RandomGenerator;
 import java.util.stream.Stream;
 
 public class ConvexPolygon {
@@ -13,6 +14,12 @@ public class ConvexPolygon {
             double horizontalDensity,
             double surfaceX,
             double surfaceZ
+    ) {}
+    public record PerimeterSample(
+            double x,
+            double z,
+            double normalX,
+            double normalZ
     ) {}
 
     private final List<Point> vertices;
@@ -108,5 +115,48 @@ public class ConvexPolygon {
         double horizontalDensity = inside ? Math.sqrt(d2Min) : -Math.sqrt(d2Min);
 
         return new GeometrySample(horizontalDensity, qxMin, qzMin);
+    }
+
+    public double perimeterLength() {
+        double totalLength = 0.0;
+
+        for (int i = 0; i < vertices.size(); i++) {
+            Point a = vertices.get(i);
+            Point b = vertices.get((i + 1) % vertices.size());
+
+            double length = Math.hypot(b.x() - a.x(), b.z() - a.z());
+            totalLength += length;
+        }
+
+        return totalLength;
+    }
+
+    public PerimeterSample samplePerimeter(RandomGenerator random) {
+        double remaining = random.nextDouble(perimeterLength());
+
+        for (int i = 0; i < vertices.size(); i++) {
+            Point a = vertices.get(i);
+            Point b = vertices.get((i + 1) % vertices.size());
+
+            double dx = b.x() - a.x();
+            double dz = b.z() - a.z();
+
+            double length = Math.hypot(dx, dz);
+            if (remaining < length) {
+                double t = remaining / length;
+
+                double xp = DensityOperations.lerp(a.x(), b.x(), t);
+                double zp = DensityOperations.lerp(a.z(), b.z(), t);
+
+                double nx = dz / length;
+                double nz = -dx / length;
+
+                return new PerimeterSample(xp, zp, nx, nz);
+            }
+
+            remaining -= length;
+        }
+
+        throw new IllegalStateException("something fucked up while sampling polygon peri");
     }
 }

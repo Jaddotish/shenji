@@ -130,7 +130,7 @@ public class LuranFormationGenerator {
             long seed,
             double regionalSlenderness
     ) {
-        return generateFormation(centerX, centerZ, baseElevation, seed, regionalSlenderness, Double.POSITIVE_INFINITY);
+        return generateFormation(centerX, centerZ, baseElevation, seed, regionalSlenderness, Double.POSITIVE_INFINITY, 1.0);
     }
 
     public LuranFormation generateFormation(
@@ -139,6 +139,17 @@ public class LuranFormationGenerator {
             long seed,
             double regionalSlenderness,
             double maxHeight
+    ) {
+        return generateFormation(centerX, centerZ, baseElevation, seed, regionalSlenderness, maxHeight, 1.0);
+    }
+
+    public LuranFormation generateFormation(
+            double centerX, double centerZ,
+            double baseElevation,
+            long seed,
+            double regionalSlenderness,
+            double maxHeight,
+            double widthMultiplier
     ) {
         SplittableRandom random = new SplittableRandom(seed);
 
@@ -154,7 +165,7 @@ public class LuranFormationGenerator {
 
         List<LuranColumn> columns = new ArrayList<>();
 
-        columns.add(generateRootColumn(centerX, centerZ, random, regionalSlenderness, maxHeight)); // primary
+        columns.add(generateRootColumn(centerX, centerZ, random, regionalSlenderness, maxHeight, widthMultiplier)); // primary
         for (int i = 1; i < columnCount; i++) {
             LuranColumn parent = selectParentColumn(columns, random, orientation, angularSpread);
             LuranColumn child = generateChildColumn(parent, random, orientation, angularSpread, maxHeight);
@@ -193,7 +204,14 @@ public class LuranFormationGenerator {
         return new LuranFormation(baseElevation, blendStrength, blendDecayRate, columns, maxCharacteristicRadius, bounds, height, maxSummitElevation);
     }
 
-    private LuranColumn generateRootColumn(double centerX, double centerZ, SplittableRandom random, double regionalSlendernessFactor, double maxHeight) {
+    private LuranColumn generateRootColumn(
+            double centerX,
+            double centerZ,
+            SplittableRandom random,
+            double regionalSlendernessFactor,
+            double maxHeight,
+            double widthMultiplier
+    ) {
         double configMinHeight = params.columnGenerationParameters().minHeight();
         double configMaxHeight = params.columnGenerationParameters().maxHeight();
 
@@ -225,8 +243,8 @@ public class LuranFormationGenerator {
         double slendernessRegionalWeight = params.regionalMorphologyParameters().slendernessRegionalWeight();
         double slenderness = DensityOperations.lerp(localSlenderness, targetSlenderness, slendernessRegionalWeight);
 
-        double halfWidthX = height / (2.0 * slenderness);
-        double halfWidthZ = halfWidthX / aspectRatio;
+        double halfWidthX = height / (2.0 * slenderness) * widthMultiplier;
+        double halfWidthZ = halfWidthX / aspectRatio * widthMultiplier;
 
         if (random.nextBoolean()) {
             double tmp = halfWidthX;

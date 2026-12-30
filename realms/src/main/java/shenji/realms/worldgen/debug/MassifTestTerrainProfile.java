@@ -29,12 +29,10 @@ public class MassifTestTerrainProfile implements TerrainProfile {
     private final LuranTerrainProfile columnProfile;
     private final List<LuranFormation> peripheralFormations;
 
-//    private final List<MassifSetback> setbacks = List.of(
-//            new MassifSetback(-60.0, 55.0, 50.0, 170.0, 8.0, 4.0),
-//            new MassifSetback(40.0, -50.0, 40.0, 210.0, 6.0, 5.0)
-//    );
-
-    private final List<MassifSetback> setbacks = List.of();
+    private final List<MassifSetback> setbacks = List.of(
+            new MassifSetback(-60.0, 55.0, 50.0, 170.0, 8.0, 4.0),
+            new MassifSetback(40.0, -50.0, 40.0, 210.0, 6.0, 5.0)
+    );
 
     public MassifTestTerrainProfile(NoiseFactory noiseFactory) {
         LuranMassifGenerator massifGenerator = new LuranMassifGenerator();
@@ -67,12 +65,17 @@ public class MassifTestTerrainProfile implements TerrainProfile {
 
         List<LuranFormation> formations = new ArrayList<>();
 
-        for (int i = 0; i < 6; i++) {
+        for (int i = 0; i < 24; i++) {
             var perimeterSample = massif.samplePerimeter(random);
 
             if (perimeterSample.isEmpty()) continue;
 
             var sample = perimeterSample.get();
+
+            double erosionProgress = random.nextDouble();
+            double widthMultiplier = DensityOperations.lerp(1.8, 1.0, erosionProgress);
+            double attachmentOffset = DensityOperations.lerp(15.0, 120.0, erosionProgress);
+            double heightMultiplier = DensityOperations.lerp(0.95, 0.85, erosionProgress);
 
             double localHeight = massif.sampleSummitHeight(sample.x(), sample.z());
 
@@ -82,13 +85,9 @@ public class MassifTestTerrainProfile implements TerrainProfile {
                     massif.baseElevation(),
                     random.nextLong(),
                     0.2,
-                    0.9 * localHeight
+                    heightMultiplier * localHeight,
+                    widthMultiplier
             );
-
-            LuranColumn firstColumn = formation.columns().getFirst();
-
-            double characteristicRadius = Math.sqrt(firstColumn.halfWidthX() * firstColumn.halfWidthZ());
-            double attachmentOffset = random.nextDouble(-0.5, 2.0) * characteristicRadius;
 
             double dx = attachmentOffset * sample.normalX();
             double dz = attachmentOffset * sample.normalZ();
@@ -96,8 +95,7 @@ public class MassifTestTerrainProfile implements TerrainProfile {
             formations.add(formation.translated(dx, dz));
         }
 
-        //this.peripheralFormations = List.copyOf(formations);
-        this.peripheralFormations = List.of();
+        this.peripheralFormations = List.copyOf(formations);
     }
 
     @Override

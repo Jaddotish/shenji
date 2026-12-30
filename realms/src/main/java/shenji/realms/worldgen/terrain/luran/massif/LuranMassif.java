@@ -70,13 +70,13 @@ public record LuranMassif(
 
     private LuranMassifSegment selectSegment(RandomGenerator random) {
         double totalLength = segments.stream()
-                .mapToDouble(LuranMassifSegment::length)
+                .mapToDouble(LuranMassifSegment::perimeterLength)
                 .sum();
 
         double remaining = random.nextDouble(totalLength);
 
         for (LuranMassifSegment segment : segments) {
-            remaining -= segment.length();
+            remaining -= segment.perimeterLength();
 
             if (remaining < 0.0) {
                 return segment;
@@ -86,15 +86,15 @@ public record LuranMassif(
         return segments.getLast();
     }
 
-    public Optional<LuranMassifSegment.PerimeterSample> samplePerimeter(RandomGenerator random) {
+    public Optional<ConvexPolygon.PerimeterSample> samplePerimeter(RandomGenerator random) {
         for (int attempt = 0; attempt < 16; attempt++) {
             LuranMassifSegment segment = selectSegment(random);
 
-            LuranMassifSegment.PerimeterSample sample = segment.samplePerimeter(random.nextDouble(), random.nextBoolean());
+            ConvexPolygon.PerimeterSample sample = segment.samplePerimeter(random);
 
             double density = sampleHorizontalDensity(sample.x(), sample.z());
 
-            if (Math.abs(density) <= 0.5) {
+            if (Math.abs(density) <= 1e-6) {
                 return Optional.of(sample);
             }
         }
