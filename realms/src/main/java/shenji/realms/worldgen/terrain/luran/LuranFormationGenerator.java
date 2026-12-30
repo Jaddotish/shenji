@@ -244,7 +244,7 @@ public class LuranFormationGenerator {
         double slenderness = DensityOperations.lerp(localSlenderness, targetSlenderness, slendernessRegionalWeight);
 
         double halfWidthX = height / (2.0 * slenderness) * widthMultiplier;
-        double halfWidthZ = halfWidthX / aspectRatio * widthMultiplier;
+        double halfWidthZ = halfWidthX / aspectRatio;
 
         if (random.nextBoolean()) {
             double tmp = halfWidthX;

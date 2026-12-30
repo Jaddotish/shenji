@@ -333,14 +333,27 @@ public class LuranTerrainProfile implements TerrainProfile {
 
         List<LuranColumn> columns = formation.columns();
 
-        double density = sampleColumnDensity(x, y, z, columns.getFirst(), baseElevation);
-        for (int i = 1; i < columns.size(); i++) {
+        double[] densities = new double[columns.size()];
+        double[] radii = new double[columns.size()];
 
-            double upperBound = calculateColumnUpperBound(x, y, z, columns.get(i), baseElevation);
-            if (upperBound <= density - formationBlendStrength) continue;
+        double density = Double.NEGATIVE_INFINITY;
 
-            double columnDensity = sampleColumnDensity(x, y, z, columns.get(i), baseElevation);
-            density = DensityOperations.smoothMax(density, columnDensity, formationBlendStrength);
+        for (int i = 0; i < columns.size(); i++) {
+            LuranColumn column = columns.get(i);
+            densities[i] = sampleColumnDensity(x, y, z, column, baseElevation);
+            radii[i] = Math.sqrt(column.halfWidthX() * column.halfWidthZ());
+
+            density = Math.max(density, densities[i]);
+        }
+
+        for (int i = 0; i < columns.size(); i++) {
+            for (int j = i + 1; j < columns.size(); j++) {
+                //double pairBlendStrength = formationBlendStrength * (Math.min(radii[i], radii[j]) / formation.characteristicRadius());
+                double pairBlendStrength = formationBlendStrength;
+                double pairDensity = DensityOperations.smoothMax(densities[i], densities[j], pairBlendStrength);
+
+                density = Math.max(density, pairDensity);
+            }
         }
 
         return density;
