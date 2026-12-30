@@ -9,6 +9,7 @@ import shenji.realms.worldgen.terrain.TerrainVolume;
 import shenji.realms.worldgen.terrain.VolumeClassification;
 import shenji.realms.worldgen.terrain.luran.*;
 import shenji.realms.worldgen.terrain.luran.massif.LuranMassif;
+import shenji.realms.worldgen.terrain.luran.massif.LuranMassifGenerator;
 import shenji.realms.worldgen.terrain.luran.massif.LuranMassifSegment;
 import shenji.realms.worldgen.terrain.luran.massif.MassifSetback;
 import shenji.realms.worldgen.terrain.util.DensityOperations;
@@ -28,13 +29,17 @@ public class MassifTestTerrainProfile implements TerrainProfile {
     private final LuranTerrainProfile columnProfile;
     private final List<LuranFormation> peripheralFormations;
 
-    private final List<MassifSetback> setbacks = List.of(
-            new MassifSetback(-60.0, 55.0, 50.0, 170.0, 8.0, 4.0),
-            new MassifSetback(40.0, -50.0, 40.0, 210.0, 6.0, 5.0)
-    );
+//    private final List<MassifSetback> setbacks = List.of(
+//            new MassifSetback(-60.0, 55.0, 50.0, 170.0, 8.0, 4.0),
+//            new MassifSetback(40.0, -50.0, 40.0, 210.0, 6.0, 5.0)
+//    );
+
+    private final List<MassifSetback> setbacks = List.of();
 
     public MassifTestTerrainProfile(NoiseFactory noiseFactory) {
-        this.massif = LuranMassifTest.createTestMassif();
+        LuranMassifGenerator massifGenerator = new LuranMassifGenerator();
+
+        this.massif = massifGenerator.generateMassif(0.0, 0.0, 64.0, 42L);
 
         this.cliffMorphologyNoise = noiseFactory.create3D("luran/massif/morphology", noise -> {
             noise.SetNoiseType(FastNoiseLite.NoiseType.OpenSimplex2);
@@ -91,7 +96,8 @@ public class MassifTestTerrainProfile implements TerrainProfile {
             formations.add(formation.translated(dx, dz));
         }
 
-        this.peripheralFormations = List.copyOf(formations);
+        //this.peripheralFormations = List.copyOf(formations);
+        this.peripheralFormations = List.of();
     }
 
     @Override
@@ -159,7 +165,7 @@ public class MassifTestTerrainProfile implements TerrainProfile {
 
         double groundDensity = baseElevation - y;
 
-        return Math.max(groundDensity, Math.max(massifDensity, formationDensity));
+        return Math.max(groundDensity, DensityOperations.smoothMax(massifDensity, formationDensity, 6.0));
     }
 
     @Override
@@ -174,6 +180,8 @@ public class MassifTestTerrainProfile implements TerrainProfile {
 
             maxElevation = Math.max(maxElevation, formationMaxElevation);
         }
+
+        maxElevation += 1.5;
 
         if (volume.maxY() < baseElevation) {
             return VolumeClassification.SOLID;

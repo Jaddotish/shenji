@@ -24,7 +24,7 @@ public record LuranFormation(
                 blendDecayRate,
                 translatedColumns,
                 characteristicRadius,
-                bounds,
+                bounds.translated(dx, dz),
                 maxHeight,
                 maxSummitElevation
         );

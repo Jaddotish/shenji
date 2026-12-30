@@ -2,11 +2,19 @@ package shenji.realms.worldgen.terrain.luran.massif;
 
 import shenji.realms.worldgen.terrain.util.DensityOperations;
 
+import java.util.List;
+import java.util.stream.Stream;
+
 public record LuranMassifSegment (
     LuranMassifNode start,
-    LuranMassifNode end
-
+    LuranMassifNode end,
+    ConvexPolygon footprint
 ) {
+
+    public LuranMassifSegment(LuranMassifNode start, LuranMassifNode end) {
+        this(start, end, createFootprint(start, end));
+    }
+
     public record SegmentSample(
             double horizontalDensity,
             double surfaceX,
@@ -26,6 +34,8 @@ public record LuranMassifSegment (
     }
 
     public SegmentSample sampleGeometry(double x, double z) {
+        ConvexPolygon.GeometrySample geometry = footprint.sampleGeometry(x, z);
+
         double dx = end.x() - start.x();
         double dz = end.z() - start.z();
 
@@ -35,17 +45,9 @@ public record LuranMassifSegment (
         double L2 = dx * dx + dz * dz;
         double t = L2 == 0.0 ? 0.0 : Math.clamp((px * dx + pz * dz) / L2, 0.0, 1.0);
 
-        double qx = DensityOperations.lerp(start.x(), end.x(), t);
-        double qz = DensityOperations.lerp(start.z(), end.z(), t);
-
         double w = DensityOperations.lerp(start.halfWidth(), end.halfWidth(), t);
 
-        double d = Math.hypot(x - qx, z - qz);
-
-        double xs = d == 0.0 ? 0.0 : qx + (x - qx) * (w / d);
-        double zs = d == 0.0 ? 0.0 : qz + (z - qz) * (w / d);
-
-        return new SegmentSample(w - d, xs, zs, w);
+        return new SegmentSample(geometry.horizontalDensity(), geometry.surfaceX(), geometry.surfaceZ(), w);
     }
 
     public PerimeterSample samplePerimeter(double t, boolean left) {
@@ -73,5 +75,14 @@ public record LuranMassifSegment (
                 end.x() - start.x(),
                 end.z() - start.z()
         );
+    }
+
+    private static ConvexPolygon createFootprint(LuranMassifNode start, LuranMassifNode end) {
+        List<ConvexPolygon.Point> concat = Stream.concat(
+                start.footprint().vertices().stream(),
+                end.footprint().vertices().stream()
+        ).toList();
+
+        return ConvexPolygon.fromPoints(concat);
     }
 }

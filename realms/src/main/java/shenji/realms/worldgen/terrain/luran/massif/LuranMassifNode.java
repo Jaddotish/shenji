@@ -4,5 +4,6 @@ public record LuranMassifNode (
         double x,
         double z,
         double halfWidth,
-        double height
+        double height,
+        ConvexPolygon footprint
 ) {}
