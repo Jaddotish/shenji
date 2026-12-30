@@ -333,30 +333,24 @@ public class LuranTerrainProfile implements TerrainProfile {
 
         List<LuranColumn> columns = formation.columns();
 
-        double[] densities = new double[columns.size()];
-        double[] radii = new double[columns.size()];
+        double highestDensity = Double.NEGATIVE_INFINITY;
+        double secondHighestDensity = Double.NEGATIVE_INFINITY;
 
-        double density = Double.NEGATIVE_INFINITY;
+        for (LuranColumn column : columns) {
+            double upperBound = calculateColumnUpperBound(x, y, z, column, baseElevation);
+            if (upperBound <= Math.max(secondHighestDensity, highestDensity - formationBlendStrength)) continue;
 
-        for (int i = 0; i < columns.size(); i++) {
-            LuranColumn column = columns.get(i);
-            densities[i] = sampleColumnDensity(x, y, z, column, baseElevation);
-            radii[i] = Math.sqrt(column.halfWidthX() * column.halfWidthZ());
+            double density = sampleColumnDensity(x, y, z, column, baseElevation);
 
-            density = Math.max(density, densities[i]);
-        }
-
-        for (int i = 0; i < columns.size(); i++) {
-            for (int j = i + 1; j < columns.size(); j++) {
-                //double pairBlendStrength = formationBlendStrength * (Math.min(radii[i], radii[j]) / formation.characteristicRadius());
-                double pairBlendStrength = formationBlendStrength;
-                double pairDensity = DensityOperations.smoothMax(densities[i], densities[j], pairBlendStrength);
-
-                density = Math.max(density, pairDensity);
+            if (density > highestDensity) {
+                secondHighestDensity = highestDensity;
+                highestDensity = density;
+            } else if (density > secondHighestDensity) {
+                secondHighestDensity = density;
             }
         }
 
-        return density;
+        return DensityOperations.smoothMax(highestDensity, secondHighestDensity, formationBlendStrength);
     }
 
     private double sampleColumnDensity(
