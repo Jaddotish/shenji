@@ -2,9 +2,9 @@ package shenji.realms.worldgen.debug;
 
 import shenji.realms.worldgen.debug.visualization.TerrainVisualizer;
 import shenji.realms.worldgen.noise.util.Hashing;
-import shenji.realms.worldgen.terrain.luran.LuranColumn;
-import shenji.realms.worldgen.terrain.luran.LuranFormation;
-import shenji.realms.worldgen.terrain.luran.LuranTerrainProfile;
+import shenji.realms.worldgen.terrain.biomes.luran.LuranColumn;
+import shenji.realms.worldgen.terrain.biomes.luran.LuranFormation;
+import shenji.realms.worldgen.terrain.biomes.luran.LuranTerrainProfile;
 
 import java.awt.*;
 import java.io.IOException;

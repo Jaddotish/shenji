@@ -1,6 +1,5 @@
-package shenji.realms.worldgen.terrain.luran;
+package shenji.realms.worldgen.terrain.biomes.luran;
 
-import java.util.ArrayList;
 import java.util.List;
 
 public record LuranFormation(

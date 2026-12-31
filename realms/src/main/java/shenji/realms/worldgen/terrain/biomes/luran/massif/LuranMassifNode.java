@@ -1,4 +1,4 @@
-package shenji.realms.worldgen.terrain.luran.massif;
+package shenji.realms.worldgen.terrain.biomes.luran.massif;
 
 public record LuranMassifNode (
         double x,

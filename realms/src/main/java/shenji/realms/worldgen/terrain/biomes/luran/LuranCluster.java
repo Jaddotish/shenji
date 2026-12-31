@@ -1,4 +1,4 @@
-package shenji.realms.worldgen.terrain.luran;
+package shenji.realms.worldgen.terrain.biomes.luran;
 
 import shenji.realms.worldgen.terrain.util.DensityOperations;
 

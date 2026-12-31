@@ -1,4 +1,4 @@
-package shenji.realms.worldgen.terrain.luran;
+package shenji.realms.worldgen.terrain.biomes.luran;
 
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;

@@ -1,4 +1,4 @@
-package shenji.realms.worldgen.terrain.luran.massif;
+package shenji.realms.worldgen.terrain.biomes.luran.massif;
 
 import java.util.List;
 import java.util.Optional;
@@ -6,18 +6,35 @@ import java.util.random.RandomGenerator;
 import java.util.stream.Stream;
 
 public record LuranMassif(
-    List<LuranMassifSegment> segments,
-    double baseElevation,
-    List<LuranMassifNode> nodes
+        List<LuranMassifSegment> segments,
+        double baseElevation,
+        List<LuranMassifNode> nodes,
+        double nominalSummitHeight
 ) {
     public LuranMassif(List<LuranMassifSegment> segments, double baseElevation) {
         this(
-                List.copyOf(segments),
+                segments,
                 baseElevation,
                 segments.stream()
                         .flatMap(segment -> Stream.of(segment.start(), segment.end()))
                         .distinct()
                         .toList()
+        );
+    }
+
+    public LuranMassif(
+            List<LuranMassifSegment> segments,
+            double baseElevation,
+            List<LuranMassifNode> nodes
+    ) {
+        this(
+                List.copyOf(segments),
+                baseElevation,
+                List.copyOf(nodes),
+                nodes.stream()
+                        .mapToDouble(LuranMassifNode::height)
+                        .average()
+                        .orElseThrow()
         );
     }
 
