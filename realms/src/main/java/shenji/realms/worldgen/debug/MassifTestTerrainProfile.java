@@ -8,10 +8,7 @@ import shenji.realms.worldgen.terrain.TerrainProfile;
 import shenji.realms.worldgen.terrain.TerrainVolume;
 import shenji.realms.worldgen.terrain.VolumeClassification;
 import shenji.realms.worldgen.terrain.luran.*;
-import shenji.realms.worldgen.terrain.luran.massif.LuranMassif;
-import shenji.realms.worldgen.terrain.luran.massif.LuranMassifGenerator;
-import shenji.realms.worldgen.terrain.luran.massif.LuranMassifSegment;
-import shenji.realms.worldgen.terrain.luran.massif.MassifSetback;
+import shenji.realms.worldgen.terrain.luran.massif.*;
 import shenji.realms.worldgen.terrain.util.DensityOperations;
 
 import java.util.ArrayList;
@@ -24,10 +21,12 @@ public class MassifTestTerrainProfile implements TerrainProfile {
 
     private final NoiseSampler3D cliffMorphologyNoise;
     private final NoiseSampler3D strataNoise;
-    private final NoiseSampler2D summitNoise;
+    private final NoiseSampler2D summitDetailNoise;
 
     private final LuranTerrainProfile columnProfile;
     private final List<LuranFormation> peripheralFormations;
+
+    private final double nominalSummitHeight;
 
     private final List<MassifSetback> setbacks = List.of(
             new MassifSetback(-60.0, 55.0, 50.0, 170.0, 8.0, 4.0),
@@ -37,7 +36,12 @@ public class MassifTestTerrainProfile implements TerrainProfile {
     public MassifTestTerrainProfile(NoiseFactory noiseFactory) {
         LuranMassifGenerator massifGenerator = new LuranMassifGenerator();
 
-        this.massif = massifGenerator.generateMassif(0.0, 0.0, 64.0, 42L);
+        this.massif = massifGenerator.generateMassif(0.0, 0.0, 64.0, 256L);
+
+        this.nominalSummitHeight = massif.nodes().stream()
+                .mapToDouble(LuranMassifNode::height)
+                .average()
+                .orElseThrow();
 
         this.cliffMorphologyNoise = noiseFactory.create3D("luran/massif/morphology", noise -> {
             noise.SetNoiseType(FastNoiseLite.NoiseType.OpenSimplex2);
@@ -49,10 +53,10 @@ public class MassifTestTerrainProfile implements TerrainProfile {
             noise.SetFractalType(FastNoiseLite.FractalType.None);
             noise.SetFrequency(1.0f);
         });
-        this.summitNoise = noiseFactory.create2D("luran/massif/summit", noise -> {
+        this.summitDetailNoise = noiseFactory.create2D("luran/massif/summit_detail", noise -> {
             noise.SetNoiseType(FastNoiseLite.NoiseType.OpenSimplex2);
             noise.SetFractalType(FastNoiseLite.FractalType.None);
-            noise.SetFrequency(0.022f);
+            noise.SetFrequency(0.008f);
         });
 
         LuranParameters params = LuranParameters.defaults();
@@ -102,11 +106,16 @@ public class MassifTestTerrainProfile implements TerrainProfile {
     public double sampleDensity(double x, double y, double z) {
         double baseElevation = massif.baseElevation();
         double summitHeight = massif.sampleSummitHeight(x, z);
+        double plateauHeight = DensityOperations.lerp(nominalSummitHeight, summitHeight, 0.15);
+
+        double warpFrequency = 0.035;
+        double warpStrength = 16.0;
+
+        double warpX = cliffMorphologyNoise.sample(x * warpFrequency, 0.0, z * warpFrequency) * warpStrength;
+        double warpZ = cliffMorphologyNoise.sample(x * warpFrequency, 100.0, z * warpFrequency) * warpStrength;
 
         double t = Math.clamp((y - baseElevation) / summitHeight, 0.0, 1.0);
-
-        double v = Math.clamp(1.0 - t / 0.55, 0.0, 1.0);
-        double widening = 0.20 * DensityOperations.smoothStep(v);
+        double v = Math.clamp(1.0 - t / 0.30, 0.0, 1.0);
 
         double horizontalDensity = Double.NEGATIVE_INFINITY;
         for (LuranMassifSegment segment : massif.segments()) {
@@ -128,9 +137,11 @@ public class MassifTestTerrainProfile implements TerrainProfile {
                 );
             }
 
+            double widening = Math.min(0.20 * sample.halfWidth(), 12.0) * DensityOperations.smoothStep(v);
+
             double segmentDensity = sample.horizontalDensity()
                     + morphology * 3.0
-                    + sample.halfWidth() * widening
+                    + widening
                     + setbackDensity;
 
             horizontalDensity = Math.max(horizontalDensity, segmentDensity);
@@ -147,9 +158,9 @@ public class MassifTestTerrainProfile implements TerrainProfile {
 
         horizontalDensity -= erosion * 1.85;
 
-        double summitOffset = summitNoise.sample(x, z) * 5.0;
+        double finalSummitHeight = plateauHeight + summitDetailNoise.sample(x + warpX, z + warpZ) * 1.5;
 
-        double verticalDensity = baseElevation + summitHeight + summitOffset - y;
+        double verticalDensity = baseElevation + finalSummitHeight - y;
         double massifDensity = Math.min(horizontalDensity, verticalDensity);
 
         double formationDensity = Double.NEGATIVE_INFINITY;
@@ -169,7 +180,7 @@ public class MassifTestTerrainProfile implements TerrainProfile {
     @Override
     public VolumeClassification classifyVolume(TerrainVolume volume) {
         double baseElevation = massif.baseElevation();
-        double maxElevation = baseElevation + massif.maxHeight() + 5.0;
+        double maxElevation = baseElevation + massif.maxHeight() + 1.5;
 
         for (LuranFormation formation : peripheralFormations) {
             double formationMaxElevation = formation.maxSummitElevation()
