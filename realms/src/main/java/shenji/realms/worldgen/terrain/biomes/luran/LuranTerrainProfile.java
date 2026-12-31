@@ -38,18 +38,15 @@ public class LuranTerrainProfile implements TerrainProfile {
     private final CellularPointSampler formationPointSampler;
     private final CellularPointSampler clusterPointSampler;
 
-
-
-    private final NoiseSampler3D morphologyNoise;
-    private final NoiseSampler3D strataNoise;
-    private final NoiseSampler2D summitNoise;
-
     private final NoiseSampler2D macroNoise;
     private final NoiseSampler2D structuralNoise;
 
     private final NoiseSampler2D regionalSlendernessNoise;
     private final NoiseSampler2D slendernessPatchNoise;
 
+
+
+    private final LuranFormationDensitySampler formationDensitySampler;
 
 
     private final double maxFormationReach;
@@ -68,21 +65,10 @@ public class LuranTerrainProfile implements TerrainProfile {
         this.formationGenerator = new LuranFormationGenerator(params);
         this.clusterGenerator = new LuranClusterGenerator(params);
 
-        this.morphologyNoise = noiseFactory.create3D("luran/morphology", noise -> {
-            noise.SetNoiseType(FastNoiseLite.NoiseType.OpenSimplex2);
-            noise.SetFractalType(FastNoiseLite.FractalType.None);
-            noise.SetFrequency(1.0f);
-        });
-        this.strataNoise = noiseFactory.create3D("luran/strata", noise -> {
-            noise.SetNoiseType(FastNoiseLite.NoiseType.OpenSimplex2);
-            noise.SetFractalType(FastNoiseLite.FractalType.None);
-            noise.SetFrequency(1.0f);
-        });
-        this.summitNoise = noiseFactory.create2D("luran/summit", noise -> {
-            noise.SetNoiseType(FastNoiseLite.NoiseType.OpenSimplex2);
-            noise.SetFractalType(FastNoiseLite.FractalType.None);
-            noise.SetFrequency(params.summitParameters().frequency());
-        });
+
+        LuranColumnDensitySampler columnDensitySampler = new LuranColumnDensitySampler(noiseFactory, params);
+        this.formationDensitySampler = new LuranFormationDensitySampler(columnDensitySampler);
+
 
         this.macroNoise = noiseFactory.create2D("luran/distribution/macro", noise -> {
             noise.SetNoiseType(FastNoiseLite.NoiseType.OpenSimplex2);
@@ -220,7 +206,7 @@ public class LuranTerrainProfile implements TerrainProfile {
                 LuranFormation formation = optionalFormation.get();
 
                 if (canContribute(formation, minX, maxX, minZ, maxZ, maxTerrainElevation + 16.0)) {
-                    double regionalUpperBound = calculateRegionalUpperBound(formation, minX, maxX, minZ, maxZ);
+                    double regionalUpperBound = formationDensitySampler.calculateRegionalUpperBound(formation, minX, maxX, minZ, maxZ);
 
                     formations.add(new BoundedFormation(formation, regionalUpperBound));
                 }
@@ -299,7 +285,7 @@ public class LuranTerrainProfile implements TerrainProfile {
                 double s = bounds.minDensitySlope();
                 double M = bounds.maxColumnDensityOffset();
                 double N = formation.columns().size();
-                double k = calculateFormationBlendStrength(formation, y);
+                double k = formationDensitySampler.calculateFormationBlendStrength(formation, y);
 
                 double horizontalUpperBound = -distance * s + M;
                 double verticalUpperBound = formation.maxSummitElevation() - y;
@@ -312,7 +298,7 @@ public class LuranTerrainProfile implements TerrainProfile {
                 if (blendedUpperBound <= density) continue;
             }
 
-            double formationDensity = sampleFormationDensity(x, y, z, formation);
+            double formationDensity = formationDensitySampler.sampleFormationDensity(x, y, z, formation);
 
             density = Math.max(
                     DensityOperations.smoothMax(groundDensity, formationDensity, blendingStrength),
@@ -323,173 +309,7 @@ public class LuranTerrainProfile implements TerrainProfile {
         return density;
     }
 
-    public double sampleFormationDensity(
-            double x, double y, double z,
-            LuranFormation formation
-    ) {
 
-        double baseElevation = formation.baseElevation();
-        double formationBlendStrength = calculateFormationBlendStrength(formation, y);
-
-        List<LuranColumn> columns = formation.columns();
-
-        double highestDensity = Double.NEGATIVE_INFINITY;
-        double secondHighestDensity = Double.NEGATIVE_INFINITY;
-
-        for (LuranColumn column : columns) {
-            double upperBound = calculateColumnUpperBound(x, y, z, column, baseElevation);
-            if (upperBound <= Math.max(secondHighestDensity, highestDensity - formationBlendStrength)) continue;
-
-            double density = sampleColumnDensity(x, y, z, column, baseElevation);
-
-            if (density > highestDensity) {
-                secondHighestDensity = highestDensity;
-                highestDensity = density;
-            } else if (density > secondHighestDensity) {
-                secondHighestDensity = density;
-            }
-        }
-
-        return DensityOperations.smoothMax(highestDensity, secondHighestDensity, formationBlendStrength);
-    }
-
-    private double sampleColumnDensity(
-            double x, double y, double z,
-            LuranColumn column,
-            double baseElevation
-    ) {
-
-        // params
-        double halfWidthX = column.halfWidthX();
-        double halfWidthZ = column.halfWidthZ();
-        double exponent = column.exponent();
-        double centerX = column.centerX();
-        double centerZ = column.centerZ();
-        double height = column.height();
-
-        double baseWideningRange = column.baseWideningRange();
-        double baseWidening = column.baseWidening();
-
-        float morphologyHorizontalFrequency = params.morphologyParameters().horizontalFrequency();
-        float morphologyVerticalFrequency = params.morphologyParameters().verticalFrequency();
-        float strataHorizontalFrequency = params.strataParameters().horizontalFrequency();
-        float strataVerticalFrequency = params.strataParameters().verticalFrequency();
-
-        double erosionSharpness = params.strataParameters().erosionSharpness();
-        double erosionAmplitude = params.strataParameters().erosionAmplitude();
-        double morphologyAmplitude = params.morphologyParameters().amplitude();
-        double summitAmplitude = params.summitParameters().amplitude();
-
-        double morphologyReferenceHalfWidth = params.morphologyParameters().referenceHalfWidth();
-        double strataReferenceHalfWidth = params.strataParameters().referenceHalfWidth();
-        double summitReferenceHalfWidth = params.summitParameters().referenceHalfWidth();
-
-        // math
-        double s = Math.sqrt(halfWidthX * halfWidthZ);
-
-        double t = Math.clamp((y - baseElevation) / height, 0.0, 1.0);
-        double v = Math.clamp(1.0 - (t / baseWideningRange), 0.0, 1.0);
-        double b = 1 + baseWidening * DensityOperations.smoothStep(v);
-
-        double dx = x - centerX;
-        double dz = z - centerZ;
-
-        double q = Math.pow(
-                Math.pow(Math.abs(dx / halfWidthX), exponent) + Math.pow(Math.abs(dz / halfWidthZ), exponent),
-                1.0 / exponent
-        );
-
-        double xp = q == 0 ? centerX : centerX + dx / q;
-        double zp = q == 0 ? centerZ : centerZ + dz / q;
-
-        double summitAngle = column.summitAngle();
-        double summitSlope = column.summitSlope();
-
-        double p = Math.clamp(
-                dx * Math.cos(summitAngle) + dz * Math.sin(summitAngle),
-                -s, s
-        );
-
-        // sampling
-        double morphology = morphologyNoise.sample(
-                xp * morphologyHorizontalFrequency,
-                (y - baseElevation) * morphologyVerticalFrequency,
-                zp * morphologyHorizontalFrequency
-        );
-
-        double strata = strataNoise.sample(
-                x * strataHorizontalFrequency,
-                (y - baseElevation) * strataVerticalFrequency,
-                z * strataHorizontalFrequency
-        );
-
-        // terrain calcs
-        double morphologySizeMultiplier = Math.clamp(
-                Math.min(halfWidthX, halfWidthZ) / morphologyReferenceHalfWidth,
-                0.0, 1.0
-        );
-
-        double strataSizeMultiplier = Math.clamp(
-                Math.min(halfWidthX, halfWidthZ) / strataReferenceHalfWidth,
-                0.0, 1.0
-        );
-
-        double summitFrequencyMultiplier = Math.min(1.0, summitReferenceHalfWidth / s);
-
-        halfWidthX *= b;
-        halfWidthZ *= b;
-
-        double erosion = Math.max(0.0, 1.0 - erosionSharpness * Math.abs(strata));
-        erosion = erosion * erosion;
-
-        double setbackDensity = 0.0;
-
-        for (CliffSetback setback : column.setbacks()) {
-            setbackDensity += sampleSetbackDensity(x, y, z, column, baseElevation, setback);
-        }
-
-        double horizontalDensity = 1.0 - q / b;
-        horizontalDensity = horizontalDensity * Math.min(halfWidthX, halfWidthZ);
-        horizontalDensity += morphology * morphologyAmplitude * morphologySizeMultiplier;
-        horizontalDensity -= erosion * erosionAmplitude * strataSizeMultiplier;
-        horizontalDensity += setbackDensity;
-
-        double sx = centerX + dx * summitFrequencyMultiplier;
-        double sz = centerZ + dz * summitFrequencyMultiplier;
-
-        double summitHeight = baseElevation + height + summitSlope * p + summitAmplitude * summitNoise.sample(sx, sz);
-        double verticalDensity = summitHeight - y;
-
-        return Math.min(horizontalDensity, verticalDensity);
-    }
-
-    private double sampleSetbackDensity(
-            double x, double y, double z,
-            LuranColumn column,
-            double baseElevation,
-            CliffSetback setback
-    ) {
-        // params
-        double setbackElevation = setback.elevation();
-        double setbackDepth = setback.depth();
-        double setbackTransition = setback.transitionHeight();
-        double setbackAngle = setback.angle();
-
-        double height = column.height();
-        double centerX = column.centerX();
-        double centerZ = column.centerZ();
-
-        // math
-        double actualSetbackElevation = baseElevation + setbackElevation * height;
-        double vs = Math.clamp((actualSetbackElevation + setbackTransition / 2.0 - y) / setbackTransition, 0.0, 1.0);
-        double verticalWeight = DensityOperations.smoothStep(vs);
-
-        double angle = Math.atan2(z - centerZ, x - centerX);
-        double directionalInfluence = Math.max(0, Math.cos(angle - setbackAngle));
-        directionalInfluence = directionalInfluence * directionalInfluence;
-
-       return setbackDepth * verticalWeight * directionalInfluence;
-    }
 
     // ----- distribution ----- //
     private double sampleMacroProbability(double x, double z) {
@@ -527,52 +347,9 @@ public class LuranTerrainProfile implements TerrainProfile {
     }
 
     // ----- calculation ----- //
-    private double calculateFormationBlendStrength(LuranFormation formation, double y) {
-        double t = Math.clamp((y - formation.baseElevation()) / formation.maxHeight(), 0.0, 1.0);
-        double k = formation.blendStrength() * Math.exp(-formation.blendDecayRate() * t);
 
-        return k;
-    }
 
-    private double calculateRegionalUpperBound(
-            LuranFormation formation,
-            double minX, double maxX,
-            double minZ, double maxZ
-    ) {
-        FormationBounds bounds = formation.bounds();
-        double distance = bounds.distanceOutside(minX, maxX, minZ, maxZ);
 
-        if (distance == 0.0) return Double.POSITIVE_INFINITY;
-
-        double upperBound = -distance * bounds.minDensitySlope() +
-                bounds.maxColumnDensityOffset() +
-                ((formation.columns().size() - 1) * formation.blendStrength() / 4.0);
-
-        return upperBound;
-
-    }
-
-    private double calculateColumnUpperBound(
-            double x, double y, double z,
-            LuranColumn column,
-            double baseElevation
-    ) {
-        double verticalUpperBound = baseElevation + column.maxSummitHeight() - y;
-
-        double maxBaseWidening = 1.0 + column.baseWidening();
-
-        double a = column.halfWidthX() * maxBaseWidening;
-        double b = column.halfWidthZ() * maxBaseWidening;
-
-        double dx = Math.abs(x - column.centerX());
-        double dz = Math.abs(z - column.centerZ());
-
-        double qLowerBound = Math.max(dx / a, dz / b);
-
-        double horizontalUpperBound = (1.0 - qLowerBound) * Math.min(a, b) + column.maxDensityOffset();
-
-        return Math.min(horizontalUpperBound, verticalUpperBound);
-    }
 
     // temp
     public List<LuranFormation> getFormationsInRegion(double minX, double maxX, double minZ, double maxZ) {

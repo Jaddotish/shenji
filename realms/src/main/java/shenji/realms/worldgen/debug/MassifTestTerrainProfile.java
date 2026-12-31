@@ -7,10 +7,7 @@ import shenji.realms.worldgen.noise.NoiseSampler3D;
 import shenji.realms.worldgen.terrain.TerrainProfile;
 import shenji.realms.worldgen.terrain.TerrainVolume;
 import shenji.realms.worldgen.terrain.VolumeClassification;
-import shenji.realms.worldgen.terrain.biomes.luran.LuranFormation;
-import shenji.realms.worldgen.terrain.biomes.luran.LuranFormationGenerator;
-import shenji.realms.worldgen.terrain.biomes.luran.LuranParameters;
-import shenji.realms.worldgen.terrain.biomes.luran.LuranTerrainProfile;
+import shenji.realms.worldgen.terrain.biomes.luran.*;
 import shenji.realms.worldgen.terrain.biomes.luran.massif.*;
 import shenji.realms.worldgen.terrain.util.DensityOperations;
 
@@ -22,7 +19,7 @@ public class MassifTestTerrainProfile implements TerrainProfile {
 
     private final LuranMassif massif;
 
-    private final LuranTerrainProfile columnProfile;
+    private final LuranFormationDensitySampler formationDensitySampler;
     private final List<LuranFormation> peripheralFormations;
 
     private final LuranMassifDensitySampler massifDensitySampler;
@@ -35,7 +32,8 @@ public class MassifTestTerrainProfile implements TerrainProfile {
 
         LuranParameters params = LuranParameters.defaults();
 
-        this.columnProfile = new LuranTerrainProfile(noiseFactory, params);
+        LuranColumnDensitySampler columnDensitySampler = new LuranColumnDensitySampler(noiseFactory, params);
+        this.formationDensitySampler = new LuranFormationDensitySampler(columnDensitySampler);
 
         LuranFormationGenerator formationGenerator = new LuranFormationGenerator(params);
 
@@ -85,7 +83,7 @@ public class MassifTestTerrainProfile implements TerrainProfile {
         for (LuranFormation formation : peripheralFormations) {
             formationDensity = Math.max(
                     formationDensity,
-                    columnProfile.sampleFormationDensity(x, y, z, formation)
+                    formationDensitySampler.sampleFormationDensity(x, y, z, formation)
             );
         }
 
