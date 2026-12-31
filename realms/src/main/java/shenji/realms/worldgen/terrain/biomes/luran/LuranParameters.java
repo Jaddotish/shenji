@@ -3,6 +3,7 @@ package shenji.realms.worldgen.terrain.biomes.luran;
 public record LuranParameters(
         DistributionParameters distributionParameters,
         RegionalMorphologyParameters regionalMorphologyParameters,
+        MassifGenerationParameters massifGenerationParameters,
         ClusterGenerationParameters clusterGenerationParameters,
         FormationGenerationParameters formationGenerationParameters,
         ColumnGenerationParameters columnGenerationParameters,
@@ -34,6 +35,22 @@ public record LuranParameters(
             double slendernessPatchThreshold,
             double slendernessPatchTransitionWidth,
             double slendernessPatchStrength
+    ) {}
+
+    public record MassifGenerationParameters(
+            int minNodeCount,
+            int maxNodeCount,
+            int maxAttemptsPerNode,
+            double minNodeSeparation,
+            double maxNodeSeparation,
+            double maxDistanceFromCenter,
+            double minSeparationFactor,
+            double minHalfWidth,
+            double maxHalfWidth,
+            double maxWidthChange,
+            double minHeight,
+            double maxHeight,
+            double maxHeightChange
     ) {}
 
     public record ClusterGenerationParameters(
@@ -144,6 +161,21 @@ public record LuranParameters(
                         0.50,
                         0.20,
                         1.0
+                ),
+                new MassifGenerationParameters(
+                        5,
+                        9,
+                        32,
+                        90.0,
+                        180.0,
+                        250.0,
+                        0.5,
+                        85.0,
+                        170.0,
+                        60.0,
+                        110.0,
+                        210.0,
+                        50.0
                 ),
                 new ClusterGenerationParameters(
                         1000.0,

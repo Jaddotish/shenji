@@ -25,12 +25,13 @@ public class MassifTestTerrainProfile implements TerrainProfile {
     private final LuranMassifDensitySampler massifDensitySampler;
 
     public MassifTestTerrainProfile(NoiseFactory noiseFactory) {
-        LuranMassifGenerator massifGenerator = new LuranMassifGenerator();
+        LuranParameters params = LuranParameters.defaults();
+
+        LuranMassifGenerator massifGenerator = new LuranMassifGenerator(params.massifGenerationParameters());
         this.massifDensitySampler = new LuranMassifDensitySampler(noiseFactory);
 
         this.massif = massifGenerator.generateMassif(0.0, 0.0, 64.0, 256L);
 
-        LuranParameters params = LuranParameters.defaults();
 
         LuranColumnDensitySampler columnDensitySampler = new LuranColumnDensitySampler(noiseFactory, params);
         this.formationDensitySampler = new LuranFormationDensitySampler(columnDensitySampler);

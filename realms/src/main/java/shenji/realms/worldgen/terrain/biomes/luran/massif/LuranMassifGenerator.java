@@ -1,38 +1,47 @@
 package shenji.realms.worldgen.terrain.biomes.luran.massif;
 
+import shenji.realms.worldgen.terrain.biomes.luran.LuranParameters;
+
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.SplittableRandom;
 
 public class LuranMassifGenerator {
 
-    public LuranMassif generateMassif(
+    private final LuranParameters.MassifGenerationParameters params;
+
+    // ----- constructor ----- //
+    public LuranMassifGenerator(LuranParameters.MassifGenerationParameters params) {
+        this.params = params;
+    }
+
+    // ----- generation ----- //
+    public Optional<LuranMassif> generateMassif(
             double startX, double startZ,
             double baseElevation,
             long seed
     ) {
+        // params
+        int minNodeCount = params.minNodeCount();
+        int maxNodeCount = params.maxNodeCount();
+        int maxAttemptsPerNode = params.maxAttemptsPerNode();
+
+        double minNodeSeparation = params.minNodeSeparation();
+        double maxNodeSeparation = params.maxNodeSeparation();
+        double maxDistanceFromCenter = params.maxDistanceFromCenter();
+        double minSeparationFactor = params.minSeparationFactor();
+
+        double minHalfWidth = params.minHalfWidth();
+        double maxHalfWidth = params.maxHalfWidth();
+        double maxWidthChange = params.maxWidthChange();
+
+        double minHeight = params.minHeight();
+        double maxHeight = params.maxHeight();
+        double maxHeightChange = params.maxHeightChange();
+
+        // math
         SplittableRandom random = new SplittableRandom(seed);
-
-        // growth
-        int minNodeCount = 5;
-        int maxNodeCount = 9;
-        int maxAttemptsPerNode = 32;
-
-        // constraints
-        double minNodeSeparation = 90.0;
-        double maxNodeSeparation = 180.0;
-        double maxDistanceFromCenter = 250.0;
-        double minSeparationFactor = 0.5;
-
-        // width
-        double minHalfWidth = 85.0;
-        double maxHalfWidth = 170.0;
-        double maxWidthChange = 60.0;
-
-        // height
-        double minHeight = 110.0;
-        double maxHeight = 210.0;
-        double maxHeightChange = 50.0;
 
         List<LuranMassifSegment> segments = new ArrayList<>();
         List<LuranMassifNode> nodes = new ArrayList<>();
@@ -93,9 +102,12 @@ public class LuranMassifGenerator {
             if (!placed) break;
         }
 
-        return new LuranMassif(segments, baseElevation);
+        if (segments.isEmpty()) return Optional.empty();
+
+        return Optional.of(new LuranMassif(segments, baseElevation));
     }
 
+    // ----- helpers ----- //
     private ConvexPolygon generateFootprint(double x, double z, double halfWidth, SplittableRandom random) {
         int vertexCount = random.nextInt(5, 9);
 
